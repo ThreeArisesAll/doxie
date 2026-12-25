@@ -5,7 +5,6 @@ enum SoundOption: String, CaseIterable {
     case paw = "mutePaw"
     case bark = "muteBark"
 
-    var title: String { self == .paw ? "拍击音效" : "犬吠音效" }
     var enabled: Bool {
         get { !UserDefaults.standard.bool(forKey: rawValue) }
         nonmutating set { UserDefaults.standard.set(!newValue, forKey: rawValue) }

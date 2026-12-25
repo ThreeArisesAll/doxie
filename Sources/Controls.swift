@@ -1,10 +1,30 @@
 import AppKit
 import ServiceManagement
 
+enum MenuLanguage: String, CaseIterable {
+    case english = "en"
+    case chinese = "zh-Hans"
+
+    static let preferenceKey = "menuLanguage"
+    static var current: MenuLanguage {
+        get {
+            guard let value = UserDefaults.standard.string(forKey: preferenceKey) else { return .english }
+            return MenuLanguage(rawValue: value) ?? .english
+        }
+        set { UserDefaults.standard.set(newValue.rawValue, forKey: preferenceKey) }
+    }
+
+    var name: String { self == .english ? "English" : "简体中文" }
+
+    func text(_ english: String, _ chinese: String) -> String {
+        self == .english ? english : chinese
+    }
+}
+
 struct Choice {
     let key: String
-    let label: String
-    let options: [String]
+    let label: (english: String, chinese: String)
+    let options: [(english: String, chinese: String)]
     let values: [Float]
     var index: Int {
         let defaults = UserDefaults.standard
@@ -21,10 +41,18 @@ struct Choice {
 
 enum Options {
     static let dog = Choice(
-        key: "coatScale", label: "小狗尺寸", options: ["小", "标准", "大", "特大"], values: [15, 21, 28, 37])
+        key: "coatScale", label: ("Dog Size", "小狗尺寸"),
+        options: [("Small", "小"), ("Standard", "标准"), ("Large", "大"), ("Extra Large", "特大")],
+        values: [15, 21, 28, 37])
     static let ball = Choice(
-        key: "ballDiameter", label: "网球直径", options: ["精细 · 10 pt", "标准 · 13 pt", "清晰 · 17 pt"], values: [10, 13, 17])
-    static let speed = Choice(key: "followRate", label: "跟随速度", options: ["悠闲", "自然", "敏捷"], values: [0.69, 1, 1.48])
+        key: "ballDiameter", label: ("Ball Size", "网球直径"),
+        options: [
+            ("Fine · 10 pt", "精细 · 10 pt"), ("Standard · 13 pt", "标准 · 13 pt"),
+            ("Large · 17 pt", "清晰 · 17 pt"),
+        ], values: [10, 13, 17])
+    static let speed = Choice(
+        key: "followRate", label: ("Follow Speed", "跟随速度"),
+        options: [("Relaxed", "悠闲"), ("Natural", "自然"), ("Quick", "敏捷")], values: [0.69, 1, 1.48])
     static let choices = [dog, ball, speed]
     static var enabled: Bool {
         get { !UserDefaults.standard.bool(forKey: "paused") }
@@ -37,7 +65,10 @@ final class Controls: NSObject, NSMenuDelegate {
     let menu = NSMenu()
     private let toggle = NSMenuItem()
     private let login = NSMenuItem()
-    private var lists = [NSMenu]()
+    private let languageItem = NSMenuItem()
+    private let languages = NSMenu()
+    private let quit = NSMenuItem()
+    private var groups = [NSMenuItem]()
     private let note = NSMenuItem()
     var change: (() -> Void)?
     var switchCursor: (() -> Void)?
@@ -83,7 +114,6 @@ final class Controls: NSObject, NSMenuDelegate {
         }
         icon.isTemplate = true
         status.button?.image = icon
-        status.button?.toolTip = "Doxie · 追球"
         status.button?.focusRingType = .none
         status.button?.setAccessibilityLabel("Doxie")
         menu.autoenablesItems = false
@@ -91,36 +121,45 @@ final class Controls: NSObject, NSMenuDelegate {
         toggle.target = self
         toggle.action = #selector(flip)
         menu.addItem(toggle)
-        note.title = "当前保留系统指针"
         note.isEnabled = false
         menu.addItem(note)
         menu.addItem(.separator())
         for (i, choice) in Options.choices.enumerated() {
-            let top = NSMenuItem(title: choice.label, action: nil, keyEquivalent: "")
-            let list = NSMenu(title: choice.label)
+            let top = NSMenuItem()
+            let list = NSMenu()
             list.autoenablesItems = false
-            for (j, text) in choice.options.enumerated() {
-                let option = NSMenuItem(title: text, action: #selector(choose(_:)), keyEquivalent: "")
+            for j in choice.options.indices {
+                let option = NSMenuItem(title: "", action: #selector(choose(_:)), keyEquivalent: "")
                 option.target = self
                 option.tag = i * 10 + j
                 list.addItem(option)
             }
-            lists.append(list)
+            groups.append(top)
             top.submenu = list
             menu.addItem(top)
         }
         menu.addItem(.separator())
         for option in SoundOption.allCases {
-            let item = NSMenuItem(title: option.title, action: #selector(toggleSound(_:)), keyEquivalent: "")
+            let item = NSMenuItem(title: "", action: #selector(toggleSound(_:)), keyEquivalent: "")
             item.target = self
             item.representedObject = option
             menu.addItem(item)
         }
         menu.addItem(.separator())
+        languages.autoenablesItems = false
+        for language in MenuLanguage.allCases {
+            let item = NSMenuItem(title: language.name, action: #selector(setLanguage(_:)), keyEquivalent: "")
+            item.target = self
+            item.representedObject = language
+            languages.addItem(item)
+        }
+        languageItem.submenu = languages
+        menu.addItem(languageItem)
         login.target = self
         login.action = #selector(atLogin)
         menu.addItem(login)
-        let quit = NSMenuItem(title: "退出 Doxie", action: #selector(exitApp), keyEquivalent: "q")
+        quit.action = #selector(exitApp)
+        quit.keyEquivalent = "q"
         quit.target = self
         menu.addItem(quit)
         status.menu = menu
@@ -139,19 +178,43 @@ final class Controls: NSObject, NSMenuDelegate {
         note.isHidden = supported || !Options.enabled
     }
     private func refresh() {
-        toggle.title = Options.enabled ? "暂停并恢复系统指针" : "启用动态光标"
+        let language = MenuLanguage.current
+        let text = language.text
+        status.button?.toolTip = text("Doxie · Fetch", "Doxie · 追球")
+        toggle.title =
+            Options.enabled
+            ? text("Pause and Restore System Pointer", "暂停并恢复系统指针")
+            : text("Enable Doxie", "启用动态光标")
+        note.title = text("Using the system pointer", "当前保留系统指针")
         status.button?.alphaValue = Options.enabled ? 1 : 0.52
-        for (choice, list) in zip(Options.choices, lists) {
-            for (k, item) in list.items.enumerated() { item.state = k == choice.index ? .on : .off }
+        for (choice, group) in zip(Options.choices, groups) {
+            guard let list = group.submenu else { continue }
+            group.title = text(choice.label.english, choice.label.chinese)
+            list.title = group.title
+            for (k, item) in list.items.enumerated() {
+                let label = choice.options[k]
+                item.title = text(label.english, label.chinese)
+                item.state = k == choice.index ? .on : .off
+            }
         }
         for item in menu.items {
             if let option = item.representedObject as? SoundOption {
+                item.title = option == .paw ? text("Paw Tap Sounds", "拍击音效") : text("Bark Sounds", "犬吠音效")
                 item.state = option.enabled ? .on : .off
             }
         }
+        languageItem.title = text("Language", "语言")
+        languages.title = languageItem.title
+        for item in languages.items {
+            item.state = (item.representedObject as? MenuLanguage) == language ? .on : .off
+        }
         let state = SMAppService.mainApp.status
-        login.title = state == .requiresApproval ? "在系统设置中允许登录时启动…" : "登录时启动"
+        login.title =
+            state == .requiresApproval
+            ? text("Allow Launch at Login in System Settings…", "在系统设置中允许登录时启动…")
+            : text("Launch at Login", "登录时启动")
         login.state = state == .enabled ? .on : (state == .requiresApproval ? .mixed : .off)
+        quit.title = text("Quit Doxie", "退出 Doxie")
     }
     func menuWillOpen(_ menu: NSMenu) {
         opened = true
@@ -177,6 +240,11 @@ final class Controls: NSObject, NSMenuDelegate {
         option.enabled.toggle()
         refresh()
     }
+    @objc private func setLanguage(_ item: NSMenuItem) {
+        guard let language = item.representedObject as? MenuLanguage else { return }
+        MenuLanguage.current = language
+        refresh()
+    }
     @objc private func atLogin() {
         let service = SMAppService.mainApp
         do {
@@ -189,8 +257,13 @@ final class Controls: NSObject, NSMenuDelegate {
             }
         } catch {
             let alert = NSAlert()
-            alert.messageText = "无法更改登录项"
-            alert.informativeText = "请先把 Doxie 放到「应用程序」，从那里打开后再试。\n" + error.localizedDescription
+            let text = MenuLanguage.current.text
+            alert.messageText = text("Couldn’t Update Login Item", "无法更改登录项")
+            alert.informativeText =
+                text(
+                    "Move Doxie to Applications and open it from there, then try again.",
+                    "请先把 Doxie 放到「应用程序」，从那里打开后再试。") + "\n" + error.localizedDescription
+            alert.addButton(withTitle: text("OK", "好"))
             alert.runModal()
         }
         refresh()
