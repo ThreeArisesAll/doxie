@@ -1,0 +1,127 @@
+# Doxie
+
+移动鼠标，黑棕腊肠犬 Biscuit 就会追着网球走、小跑或奔跑。停下来，它会追上球、坐下歇一会儿。单击左键或右键，它会伸出前爪拍球。
+
+Doxie 是一个原生 macOS 菜单栏应用。网球中心标记实际点击位置。小狗由 Metal 实时渲染，能在桌面、Finder、浏览器和编辑器之间跟随鼠标。
+
+**[下载 Apple Silicon 版](https://github.com/ThreeArisesAll/doxie/releases/download/v1.0.0/Doxie-v1.0.0-macOS-arm64.zip)** · [所有版本与校验文件](https://github.com/ThreeArisesAll/doxie/releases) · [从源码编译](#编译) · [查看三维模型](#三维检查器)
+
+![Biscuit 的 Metal 着色、三角网格、骨骼、多个视角与前爪拍击动作](Docs/Doxie-3D.png)
+
+## 安装与日常使用
+
+1. 下载并解压 Release 中的 `Doxie-v1.0.0-macOS-arm64.zip`。如已运行旧版本，先从菜单栏退出。
+2. 将 `Doxie.app` 拖入「应用程序」，双击打开。
+3. 点击菜单栏的小狗图标来调整设置或恢复原生指针。
+
+预编译包适用于 Apple 芯片，最低部署目标为 macOS 14。实机测试环境为 macOS 27.3.1、Apple M1 Pro、内置 2× Retina 屏。应用采用 ad hoc 签名，未经过 Apple 公证。如果 Gatekeeper 阻止打开，可按下文在自己的 Mac 上构建。
+
+| 项目 | 行为 |
+| --- | --- |
+| 暂停并恢复系统指针 | 立即移走小狗和网球，恢复系统指针。再点「启用动态光标」继续。暂停状态会保存。 |
+| 小狗尺寸 | 小、标准、大、特大。标准档侧向行走的可见长度约 110 pt，随姿势变化。 |
+| 网球直径 | 10、13、17 pt，默认 13 pt。工字光标内的球会缩小。 |
+| 跟随速度 | 悠闲、自然、敏捷。只调节小狗的追逐响应。 |
+| 登录时启动 | 默认关闭。系统要求确认时，在「系统设置 → 通用 → 登录项与扩展」中允许 Doxie。关闭此菜单项可取消。 |
+| 退出 Doxie | 释放指针并停止后台进程。 |
+
+如果菜单栏空间不足，在「应用程序」重新打开正在运行的 Doxie，可调出菜单。遇到界面异常也可以在「活动监视器」中搜索 Doxie 并结束该进程。日常使用不要求开启辅助功能、输入监控或屏幕录制权限。应用不访问网络，不监听全局键盘，不拦截或重发鼠标事件，也不改动系统指针偏好。Release 不启用坐标日志。
+
+## 指针和兼容性
+
+- 默认箭头位置显示网球。链接会多一个小箭头，水平和竖直文本光标保留工字形。窗口缩放、十字线、抓手等未知或需要精确信号的形状会交还给原应用。小狗在文本停留和拖动期间淡出一部分，原生弹出菜单能盖在小狗上方。
+- 热点从 `NSEvent.mouseLocation` 直接读取，不经过运动滤波。网球用单独的 32 pt 图层显示，保留分数点坐标。实际点击由 macOS 交给原来的窗口。屏幕合成和刷新仍有时间开销，高速移动时不能保证每个显示帧都和硬件在同一瞬间采样。
+- macOS 对后台应用修改系统光标有约束。[Apple 关于隐藏光标的说明](https://developer.apple.com/documentation/coregraphics/cgdisplayhidecursor%28_%3A%29)提到通常需要前台应用。在测试设备上，后台调用会出现接口返回成功、箭头仍可见的情况。默认构建在当前进程的窗口服务连接上尝试开启未公开的 `SetsCursorInBackground` 属性，再成对调用 `CGDisplayHideCursor` 和 `CGDisplayShowCursor`。可见性检查还使用已弃用的 `CGCursorIsVisible`。指针样式识别使用已弃用的 [NSCursor.currentSystem](https://developer.apple.com/documentation/appkit/nscursor/currentsystem)。这些接口未来可能变化，不能承诺以后所有系统版本或 Mac App Store 审核兼容。
+- 如果接口不可用、无法隐藏箭头或指针类型无法识别，保留系统指针，让小狗继续跟随。调度中心可能强制显示系统箭头。锁屏、切换用户、睡眠和屏保期间会尝试暂停。解锁、唤醒和切换空间后重新同步。登录界面、安全桌面、专用游戏光标、远程桌面及受保护的视频界面不保证覆盖。
+- 每块显示器分别使用自身的全局边界和 `backingScaleFactor`。接缝附近两块屏幕分别裁切同一个姿态。实际只接入了一块屏幕，多屏数据来自坐标与投影测试。
+
+## 三维检查器
+
+在终端运行下面这条命令，打开同一应用内的独立检查窗口。它和正常模式使用相同的网格、骨骼求解器和 Metal 着色器。检查时可先在菜单栏暂停小狗，避免它跟着指针进入检查区域。
+
+```bash
+open -n /Applications/Doxie.app --args --studio
+```
+
+| 操作 | 作用 |
+| --- | --- |
+| 拖动、滚轮 | 水平环绕、改变俯仰、缩放 |
+| W、B、C | 分别切换线框、骨骼、白色几何轮廓 |
+| 1–9 | 站立、行走、小跑、奔跑、转向、刹停、坐下、左拍、右拍 |
+| 空格、左右方向键 | 播放或暂停、逐帧查看 |
+| R、Esc | 开关自动环绕、关闭检查窗口 |
+
+也可以在 Blender 打开 [Art/Biscuit.blend](Art/Biscuit.blend)，选中 `Biscuit` 骨架，打开骨骼叠加显示与「始终在前」，在动作编辑器切换动作。选中连续身体网格后，可以进入编辑模式或权重绘制模式。Blender 工程保留细分前的控制网格、顶点组、骨骼、颜色和烘焙动作。最终三渲二明暗和白色轮廓由应用中的 [Coat.metal](Resources/Coat.metal) 生成。
+
+## 编译
+
+需要 Xcode Command Line Tools 和 macOS SDK，已使用 Apple Swift 6.4.4 验证。脚本使用 Swift 5 语言模式。仓库包含可直接使用的模型数据，编译应用无需安装 Blender 或第三方库。Metal 会在初始化设备时编译着色器。
+
+在终端执行以下命令。启动前请退出已在运行的 Doxie，应用会阻止重复启动。
+
+```bash
+git clone https://github.com/ThreeArisesAll/doxie.git
+cd doxie
+bash build.sh
+codesign --verify --deep --strict build/Doxie.app
+open build/Doxie.app
+```
+
+构建脚本使用当前 Mac 的 CPU 架构，默认输出到 `build/Doxie.app`。可以传入另一个输出目录。自有签名证书可通过 `SIGN_IDENTITY` 指定。
+
+公开接口兼容版不加载后台光标连接属性和旧的可见性查询，效果是系统指针加跟随的小狗。它保留同一套动画和菜单。
+
+```bash
+PUBLIC_SYSTEM_ONLY=1 bash build.sh build/Public
+```
+
+## 从工程再生成模型与动作
+
+使用 Blender 5.3.1 验证。脚本以后台、出厂配置启动，默认写入独立的 `build/Regenerated`，保留仓库中的原件。若 Blender 在别处，可用 `BLENDER_BIN` 指定可执行文件。
+
+```bash
+bash Art/rebuild.sh
+cmp Resources/Doxie.mesh build/Regenerated/Resources/Doxie.mesh
+cmp Resources/Doxie.json build/Regenerated/Resources/Doxie.json
+```
+
+[Art/doxie.py](Art/doxie.py) 生成控制笼、四肢连接拓扑、脸部细节、材料、骨架、权重及运行时网格。[Tools/main.swift](Tools/main.swift) 用同一套 Swift 关节变换导出动作和真实渲染图。脚本二次启动 Blender 完成烘焙，再逐帧检查所有矩阵。手工编辑 Blender 工程时，需另外保存自己的版本。普通构建读取 `Resources`，不会自动把手工改过的 `.blend` 转回模型。修改生成参数后，将新生成的 `Doxie.mesh`、`Doxie.json`、`Doxie.icns` 一起换入 `Resources`，再编译应用。
+
+## 实现与测试
+
+- [Sources/Chase.swift](Sources/Chase.swift) 用屏幕点坐标和 29° 斜俯视地面转换，整合速度、加速度、距离、转向和迟滞。追逐目标与真实鼠标分开。连续点击时会压缩抬爪动作，在爪子落地后衔接下一次拍击。极密集的输入会合并动画，底层鼠标事件不变。
+- [Sources/Skeleton.swift](Sources/Skeleton.swift) 处理分节脊柱、四足逆运动学、着地锁定、尾巴、耳朵、表情、抬爪与回弹。骨架有 40 根骨骼，每个顶点最多 4 个归一化影响。检查器和桌面渲染共用相同网格。
+- [Sources/Renderer.swift](Sources/Renderer.swift) 在 GPU 上执行蒙皮、深度遮挡、分层光照和多重采样。轮廓来自已通过深度测试的几何覆盖率。标准尺寸只渲染 158 × 158 pt 的区域。外层透明窗口为图层移动留出余量，避免持续移动整个窗口和全屏重绘。
+- [Sources/Cursor.swift](Sources/Cursor.swift) 和 [Sources/Application.swift](Sources/Application.swift) 处理光标所有权、非激活窗口、全局与本地鼠标监听、显示刷新和睡眠恢复。形状识别在独立队列运行，同时最多一个未完成请求。位置更新不等待形状识别。
+
+```bash
+bash test.sh
+bash Tests/metal.sh 120
+bash Tests/overlay.sh 75
+```
+
+第一组检查网格、权重、步态、接地、连续转向、急转、连击、屏幕边缘与混合缩放投影。第二组离屏提交 Metal 帧并等待完成。第三组用近乎透明的实际 AppKit 窗口和图层施加位置更新负载，不移动真实鼠标。
+
+菜单回归测试会短暂打开菜单并测试暂停、尺寸和速度。运行前请退出菜单栏实例，把指针停在普通箭头区域。脚本使用独立测试程序，结束时恢复测试偏好。
+
+```bash
+bash Tests/menu.sh
+```
+
+独立的桌面验收程序位于 [Tests/Desktop/main.swift](Tests/Desktop/main.swift)，不进入交付应用。它显示一份临时文稿，验证底层的 AppKit 鼠标事件。仅手动运行下列测试时，才会在文稿内控制鼠标约 27 秒。测试需要启动它的终端有辅助功能权限。可按 Esc 停止。若要验证全屏，在命令末尾加 `--full`。录制实机视频的工具需要屏幕录制权限，Doxie 本身不需要。
+
+```bash
+mkdir -p build
+xcrun swiftc -O Tests/Desktop/main.swift -o build/NoteProbe
+build/NoteProbe --exercise
+```
+
+诊断构建可用 `DIAGNOSTICS=1 bash build.sh build/Diagnostics` 生成。只有给诊断构建显式传入 `--trace` 与新文件路径才会写入测试坐标和帧时序。请仅在受控测试中开启。
+
+## 卸载
+
+先取消菜单栏中的「登录时启动」，再选择「退出 Doxie」。从「应用程序」把 Doxie 移到废纸篓。无需重置鼠标、停用系统保护或卸载驱动。若也要删除尺寸、速度和暂停偏好，可在应用退出后执行下面的可选命令。
+
+```bash
+defaults delete studio.biscuit.Doxie
+```
