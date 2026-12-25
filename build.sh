@@ -19,6 +19,8 @@ if [[ "${QUICK:-0}" = 1 ]]; then flags+=(-Onone); fi
 xcrun swiftc "${flags[@]}" Sources/*.swift -o "$app/Contents/MacOS/Doxie"
 cp Info.plist "$app/Contents"
 cp Resources/{Coat.metal,Doxie.json,Doxie.mesh,Doxie.icns} "$app/Contents/Resources/"
+mkdir "$app/Contents/Resources/Sounds"
+cp Resources/Sounds/{PawLeft,PawRight,Woof,WoofLight}.wav "$app/Contents/Resources/Sounds/"
 plutil -lint "$app/Contents/Info.plist"
 codesign --force --sign "${SIGN_IDENTITY:--}" --options runtime --timestamp=none "$app"
 codesign --verify --deep --strict "$app"

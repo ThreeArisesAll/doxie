@@ -8,6 +8,7 @@ final class Companion: NSObject, NSApplicationDelegate {
     let model: Model
     let renderer: Renderer
     let skeleton: Skeleton
+    private let sounds: SoundEffects
     let trace: Trace?
     private(set) var ui: Controls!
     private var screens = [NSScreen]()
@@ -34,6 +35,7 @@ final class Companion: NSObject, NSApplicationDelegate {
         model = try Model(resource)
         renderer = try Renderer(model)
         skeleton = Skeleton(model)
+        sounds = SoundEffects(resource)
         trace = Trace(tracePath)
         super.init()
     }
@@ -43,11 +45,20 @@ final class Companion: NSObject, NSApplicationDelegate {
     }
     func applicationDidFinishLaunching(_ notification: Notification) {
         ui = Controls()
+        chase.onCue = { [weak self] cue in
+            guard let self, self.running, !self.ui.opened else { return }
+            self.sounds.play(cue)
+        }
         ui.change = { [weak self] in self?.configure() }
         ui.switchCursor = { [weak self] in self?.sync() }
         ui.onMenu = { [weak self] open in
             guard let self else { return }
-            if open { self.cursor.release() } else if self.running { self.wake() }
+            if open {
+                self.cursor.release()
+                self.sounds.stop()
+            } else if self.running {
+                self.wake()
+            }
         }
         cursor.start()
         configure()
@@ -129,6 +140,7 @@ final class Companion: NSObject, NSApplicationDelegate {
         link = nil
         activeScreen = nil
         if running {
+            sounds.stop()
             chase.reset(cursorLocation())
             skeleton.reset()
             wake()
@@ -162,6 +174,7 @@ final class Companion: NSObject, NSApplicationDelegate {
 
     private func stop() {
         running = false
+        sounds.stop()
         cursor.release()
         link?.invalidate()
         link = nil
@@ -180,11 +193,13 @@ final class Companion: NSObject, NSApplicationDelegate {
         trace?.flush()
     }
     private func press(_ idx: Int, _ now: Double, _ eventTime: Double) {
+        guard !ui.opened else { return }
         if now - lastDown[idx] < 0.018 && buttons & (1 << idx) != 0 { return }
         buttons |= 1 << idx
         lastDown[idx] = now
         lastClick = cursorLocation()
         dragUntil = 0
+        sounds.preparePaw(left: idx == 0)
         chase.tap(left: idx == 0)
         trace?.click(idx == 0, at: eventTime)
     }

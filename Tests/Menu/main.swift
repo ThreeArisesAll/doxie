@@ -6,8 +6,9 @@ let folder = URL(fileURLWithPath: CommandLine.arguments[1])
 let comp = try Companion(folder, tracePath: nil)
 app.delegate = comp
 let defaults = UserDefaults.standard
-let keys = Options.choices.map { $0.key } + ["paused"]
+let keys = Options.choices.map { $0.key } + SoundOption.allCases.map { $0.rawValue } + ["paused"]
 let prior = keys.map { defaults.object(forKey: $0) }
+for option in SoundOption.allCases { defaults.removeObject(forKey: option.rawValue) }
 var failed = false
 func record(_ test: Bool, _ s: String) {
     print((test ? "PASS " : "FAIL ") + s)
@@ -42,6 +43,16 @@ later(0.67) {
     record(comp.ui.menu.items.filter { $0.submenu != nil }.count == 3, "three settings groups")
     record(comp.ui.menu.items.last?.title == "退出 Doxie", "quit command")
     let m = comp.ui.menu
+    for option in SoundOption.allCases {
+        let index = m.indexOfItem(withTitle: option.title)
+        record(index >= 0 && option.enabled, option.title + " enabled by default")
+        guard index >= 0 else { continue }
+        m.performActionForItem(at: index)
+        record(!option.enabled && m.item(at: index)?.state == .off, option.title + " off")
+        record(SoundOption.allCases.filter { $0 != option }.allSatisfy { $0.enabled }, "independent sound setting")
+        m.performActionForItem(at: index)
+        record(option.enabled && m.item(at: index)?.state == .on, option.title + " on")
+    }
     let dismiss = Timer(timeInterval: 0.85, repeats: false) { _ in m.cancelTracking() }
     RunLoop.main.add(dismiss, forMode: .eventTracking)
     comp.ui.openMenu()

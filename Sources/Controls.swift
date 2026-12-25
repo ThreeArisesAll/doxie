@@ -110,6 +110,13 @@ final class Controls: NSObject, NSMenuDelegate {
             menu.addItem(top)
         }
         menu.addItem(.separator())
+        for option in SoundOption.allCases {
+            let item = NSMenuItem(title: option.title, action: #selector(toggleSound(_:)), keyEquivalent: "")
+            item.target = self
+            item.representedObject = option
+            menu.addItem(item)
+        }
+        menu.addItem(.separator())
         login.target = self
         login.action = #selector(atLogin)
         menu.addItem(login)
@@ -137,6 +144,11 @@ final class Controls: NSObject, NSMenuDelegate {
         for (choice, list) in zip(Options.choices, lists) {
             for (k, item) in list.items.enumerated() { item.state = k == choice.index ? .on : .off }
         }
+        for item in menu.items {
+            if let option = item.representedObject as? SoundOption {
+                item.state = option.enabled ? .on : .off
+            }
+        }
         let state = SMAppService.mainApp.status
         login.title = state == .requiresApproval ? "在系统设置中允许登录时启动…" : "登录时启动"
         login.state = state == .enabled ? .on : (state == .requiresApproval ? .mixed : .off)
@@ -159,6 +171,11 @@ final class Controls: NSObject, NSMenuDelegate {
         Options.choices[item.tag / 10].select(item.tag % 10)
         refresh()
         change?()
+    }
+    @objc private func toggleSound(_ item: NSMenuItem) {
+        guard let option = item.representedObject as? SoundOption else { return }
+        option.enabled.toggle()
+        refresh()
     }
     @objc private func atLogin() {
         let service = SMAppService.mainApp

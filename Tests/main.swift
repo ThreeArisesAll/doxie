@@ -1,3 +1,4 @@
+import AVFoundation
 import CoreGraphics
 import Foundation
 import simd
@@ -255,6 +256,72 @@ do {
         print("Clock", Int(fps), "contact pulses", impacts, "settled", c.sleeping)
         check(impacts > 20 && !bad && c.sleeping, "time step \(fps)")
     }
+}
+do {
+    let path = source.appendingPathComponent("Sounds")
+    for name in ["PawLeft", "PawRight", "Woof", "WoofLight"] {
+        let file = try AVAudioFile(forReading: path.appendingPathComponent(name + ".wav"))
+        let format = file.processingFormat
+        let buffer = AVAudioPCMBuffer(pcmFormat: format, frameCapacity: AVAudioFrameCount(file.length))!
+        try file.read(into: buffer)
+        let samples = UnsafeBufferPointer(start: buffer.floatChannelData![0], count: Int(buffer.frameLength))
+        let peak = samples.map { abs($0) }.max() ?? 0
+        let onset = Double(samples.firstIndex { abs($0) > 0.008 } ?? samples.count) / format.sampleRate
+        check(format.channelCount == 1 && format.sampleRate == 48_000, "effect format \(name)")
+        check(peak > 0.15 && peak < 0.85 && onset < 0.025, "effect level and onset \(name)")
+        check(samples.first == 0 && samples.last == 0, "effect edges \(name)")
+    }
+}
+for fps: Float in [24, 30, 60, 90, 120, 144] {
+    let c = Chase()
+    let dt = 1 / fps
+    var point = V2(420, 260)
+    var heard = [ChaseCue]()
+    var firstStrike: Float = 0
+    var time: Float = 0
+    c.reset(point)
+    c.onCue = { cue in
+        if firstStrike == 0 { firstStrike = time }
+        heard.append(cue)
+    }
+    func move(_ seconds: Float, _ speed: Float = 0) {
+        for _ in 0..<Int((seconds * fps).rounded()) {
+            time += dt
+            point.x += dt * speed
+            c.advance(cursor: point, dt: dt)
+        }
+    }
+    c.tap(left: true)
+    move(0.6)
+    check(heard == [.tap(left: true)], "one left impact at \(fps)")
+    check(firstStrike >= Motion.pawContact && firstStrike < Motion.pawContact + dt + 0.001, "impact sync at \(fps)")
+    c.tap(left: false)
+    move(0.05)
+    c.tap(left: true)
+    move(0.7)
+    check(heard == [.tap(left: true), .tap(left: false), .tap(left: true)], "queued tap order at \(fps)")
+    heard.removeAll()
+    c.tap(left: false)
+    c.reset(point)
+    move(2)
+    point.x += 1480
+    move(1)
+    check(heard.isEmpty, "no bark on a single pointer jump at \(fps)")
+    for speed: Float in [40, 120, 260, 395] { move(1, speed) }
+    check(heard.isEmpty, "no stale tap or slow bark at \(fps)")
+    move(7, 770)
+    check(heard == [.bark], "one bark in sustained sprint at \(fps)")
+    move(1)
+    c.tap(left: false)
+    move(0.9, 820)
+    check(heard.filter { $0 == .bark }.count == 2 && heard.contains(.tap(left: false)), "tap during sprint at \(fps)")
+    move(0.7)
+    move(0.8, 920)
+    check(heard.count == 3, "bark cooldown at \(fps)")
+    move(3.0)
+    move(0.8, 920)
+    check(heard.count == 4 && heard.last == .bark, "bark rearmed at \(fps)")
+    print("Sound", Int(fps), "Hz, first strike", firstStrike, "s, cues", heard.count)
 }
 if !errors.isEmpty {
     print("Checks failed", errors)

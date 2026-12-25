@@ -9,6 +9,35 @@ enum Gait: String, CaseIterable {
     case run = "Run"
 }
 
+enum ChaseCue: Equatable {
+    case tap(left: Bool)
+    case bark
+}
+
+private struct Sprint {
+    private var fastTime: Float = 0
+    private var slowTime: Float = 0
+    private var cooldown: Float = 0
+    private var barked = false
+
+    mutating func update(_ motion: Motion, speed: Float, mouseSpeed: Float, dt: Float) -> Bool {
+        cooldown = max(0, cooldown - dt)
+        let running = motion.gait == .run
+        slowTime = running && speed > 280 && mouseSpeed > 200 ? 0 : slowTime + dt
+        if slowTime >= 0.4 { barked = false }
+        guard !barked, running, motion.run > 0.55, speed >= 460, mouseSpeed >= 380 else {
+            fastTime = 0
+            return false
+        }
+        fastTime += min(dt, 1 / 30)
+        guard fastTime >= 0.08 else { return false }
+        barked = true
+        guard cooldown <= 0 else { return false }
+        cooldown = 4
+        return true
+    }
+}
+
 enum Action: String, CaseIterable {
     case idle = "Idle"
     case walk = "Walk"
@@ -40,6 +69,7 @@ struct Stage {
 }
 
 struct Motion {
+    static let pawContact: Float = 0.147
     var clock: Float = 0
     var phase: Float = 0
     var gait: Gait = .idle
@@ -82,6 +112,8 @@ struct Motion {
 }
 
 final class Chase {
+    var onCue: ((ChaseCue) -> Void)?
+    private var sprint = Sprint()
     var size: Float = 21
     var pace: Float = 1
     var stages: [Stage] = []
@@ -125,6 +157,7 @@ final class Chase {
         pauseAge = 1
         energy = 0
         queuedPaw = 0
+        sprint = Sprint()
         pose = Motion()
         let stage = stages.first(where: { $0.contains(cursor) })
         let side: Float = (stage?.high.x ?? 100000) - cursor.x < size * 4.9 ? 1 : -1
@@ -179,6 +212,10 @@ final class Chase {
         for n in 1...count {
             integrate(cursor: mix(from, cursor, Float(n) / Float(count)), dt: delta)
         }
+        let pursuitSpeed = mouseRest < 0.05 ? mouseSpeed : 0
+        if sprint.update(pose, speed: simd_length(project(velocity)), mouseSpeed: pursuitSpeed, dt: dt) {
+            onCue?(.bark)
+        }
     }
 
     private func integrate(cursor: V2, dt: Float) {
@@ -189,7 +226,11 @@ final class Chase {
             queuedPaw = 0
             pose.tapTime = 0.031
         }
-        pose.tapTime = min(1, pose.tapTime + dt * (queuedPaw == 0 ? 1 : 1.6))
+        let before = pose.tapTime
+        pose.tapTime = min(1, before + dt * (queuedPaw == 0 ? 1 : 1.6))
+        if before < Motion.pawContact && pose.tapTime >= Motion.pawContact {
+            onCue?(.tap(left: pose.paw > 0))
+        }
         pauseAge += dt
         let ball = unproject(cursor)
         let relative = (ball - position) / size
