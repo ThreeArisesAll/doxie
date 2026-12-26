@@ -78,10 +78,16 @@ pub fn monitors() -> Vec<(Stage, f32)> {
     }
     list
 }
+pub fn passive_style() -> WINDOW_EX_STYLE {
+    WS_EX_LAYERED | WS_EX_TRANSPARENT | WS_EX_TOPMOST | WS_EX_TOOLWINDOW | WS_EX_NOACTIVATE
+}
+
 pub unsafe extern "system" fn glass_proc(h: HWND, msg: u32, w: WPARAM, l: LPARAM) -> LRESULT {
     match msg {
         WM_NCHITTEST => LRESULT(HTTRANSPARENT as isize),
         WM_MOUSEACTIVATE => LRESULT(MA_NOACTIVATE as isize),
+        WM_ACTIVATE => LRESULT(0),
+        WM_NCACTIVATE => LRESULT(1),
         WM_ERASEBKGND => LRESULT(1),
         _ => DefWindowProcW(h, msg, w, l),
     }
@@ -164,6 +170,35 @@ pub unsafe fn dib(w: i32, h: i32, data: &[u8]) -> Result<HBITMAP> {
     std::ptr::copy_nonoverlapping(data.as_ptr(), ptr.cast(), data.len());
     Ok(bitmap)
 }
+pub unsafe fn paint_layer(hwnd: HWND, w: u32, h: u32, bytes: &[u8]) -> Result<()> {
+    let bm = dib(w as i32, h as i32, bytes)?;
+    let dc = CreateCompatibleDC(None);
+    let old = SelectObject(dc, bm.into());
+    let result = UpdateLayeredWindow(
+        hwnd,
+        None,
+        None,
+        Some(&SIZE {
+            cx: w as i32,
+            cy: h as i32,
+        }),
+        Some(dc),
+        Some(&POINT::default()),
+        COLORREF(0),
+        Some(&BLENDFUNCTION {
+            BlendOp: AC_SRC_OVER as u8,
+            SourceConstantAlpha: 255,
+            AlphaFormat: AC_SRC_ALPHA as u8,
+            BlendFlags: 0,
+        }),
+        ULW_ALPHA,
+    );
+    SelectObject(dc, old);
+    let _ = DeleteDC(dc);
+    let _ = DeleteObject(bm.into());
+    result?;
+    Ok(())
+}
 impl Overlay {
     pub fn new(r: &Renderer, (screen, dpi): (Stage, f32)) -> Result<Self> {
         unsafe {
@@ -175,12 +210,7 @@ impl Overlay {
             // including opaque pixels. Keep per-pixel alpha in the composition surface.
             let window = |style| {
                 CreateWindowExW(
-                    style
-                        | WS_EX_LAYERED
-                        | WS_EX_TRANSPARENT
-                        | WS_EX_TOPMOST
-                        | WS_EX_TOOLWINDOW
-                        | WS_EX_NOACTIVATE,
+                    style | passive_style(),
                     w!("DoxieGlass"),
                     w!("Doxie"),
                     WS_POPUP,
@@ -222,19 +252,20 @@ impl Overlay {
     pub fn hide(&mut self) {
         if self.visible {
             unsafe {
-                let _ = ShowWindow(self.h, SW_HIDE);
+                let _ = SetWindowPos(
+                    self.h,
+                    None,
+                    0,
+                    0,
+                    0,
+                    0,
+                    SWP_HIDEWINDOW | SWP_NOACTIVATE | SWP_NOZORDER | SWP_NOSIZE | SWP_NOMOVE,
+                );
             }
             self.visible = false
         }
     }
-    pub fn show(
-        &mut self,
-        r: &mut Renderer,
-        center: V2,
-        size: f32,
-        m: Motion,
-        opacity: f32,
-    ) -> Result<()> {
+    pub fn show(&mut self, r: &mut Renderer, center: V2, size: f32, m: Motion) -> Result<()> {
         unsafe {
             let Some(tile) = Tile::layout(self.screen, center, size, m.yaw) else {
                 self.hide();
@@ -251,12 +282,12 @@ impl Overlay {
                 if low != self.low {
                     SetWindowPos(
                         self.h,
-                        Some(HWND_TOPMOST),
+                        None,
                         low.x as i32,
                         -(low.y + self.dims.y) as i32,
                         0,
                         0,
-                        SWP_NOSIZE | SWP_NOACTIVATE,
+                        SWP_NOSIZE | SWP_NOZORDER | SWP_NOACTIVATE,
                     )?;
                     self.low = low
                 }
@@ -271,7 +302,7 @@ impl Overlay {
                 camera: c,
                 line: (size * 0.118).max(1.46 * self.dpi),
                 wire: false,
-                opacity,
+                opacity: 1.,
                 motion: m,
             };
             let (w, h) = (self.dims.x as u32, self.dims.y as u32);
@@ -289,42 +320,17 @@ impl Overlay {
                 comp.swap.Present(0, DXGI_PRESENT(0)).ok()?;
             } else {
                 let bytes = r.bgra(w, h, f)?;
-                let bm = dib(w as i32, h as i32, &bytes)?;
-                let dc = CreateCompatibleDC(None);
-                let old = SelectObject(dc, bm.into());
-                let result = UpdateLayeredWindow(
-                    self.h,
-                    None,
-                    None,
-                    Some(&SIZE {
-                        cx: w as i32,
-                        cy: h as i32,
-                    }),
-                    Some(dc),
-                    Some(&POINT::default()),
-                    COLORREF(0),
-                    Some(&BLENDFUNCTION {
-                        BlendOp: AC_SRC_OVER as u8,
-                        SourceConstantAlpha: 255,
-                        AlphaFormat: AC_SRC_ALPHA as u8,
-                        BlendFlags: 0,
-                    }),
-                    ULW_ALPHA,
-                );
-                SelectObject(dc, old);
-                let _ = DeleteDC(dc);
-                let _ = DeleteObject(bm.into());
-                result?;
+                paint_layer(self.h, w, h, &bytes)?;
             }
             if !self.visible {
                 SetWindowPos(
                     self.h,
-                    Some(HWND_TOPMOST),
+                    None,
                     0,
                     0,
                     0,
                     0,
-                    SWP_SHOWWINDOW | SWP_NOSIZE | SWP_NOMOVE | SWP_NOACTIVATE,
+                    SWP_SHOWWINDOW | SWP_NOSIZE | SWP_NOMOVE | SWP_NOZORDER | SWP_NOACTIVATE,
                 )?;
                 self.visible = true
             }
@@ -343,8 +349,8 @@ fn cross_thread_hit_through_rendered_glass() -> Result<()> {
         let mut renderer = Renderer::new(&Character::biscuit())?;
         let motion = Motion::default();
         renderer.solve(motion, true);
-        let mut panel = Overlay::new(&renderer, monitors()[0])?;
-        let center = (panel.screen.low + panel.screen.high) * 0.5;
+        let screen = monitors()[0];
+        let center = (screen.0.low + screen.0.high) * 0.5;
         let point = POINT {
             x: center.x as i32,
             y: -center.y as i32,
@@ -353,7 +359,7 @@ fn cross_thread_hit_through_rendered_glass() -> Result<()> {
             WS_EX_NOACTIVATE | WS_EX_TOPMOST | WS_EX_TOOLWINDOW,
             w!("BUTTON"),
             None,
-            WS_POPUP | WS_VISIBLE,
+            WS_POPUP,
             point.x - 16,
             point.y - 16,
             32,
@@ -363,7 +369,10 @@ fn cross_thread_hit_through_rendered_glass() -> Result<()> {
             None,
             None,
         )?;
-        let shown = panel.show(&mut renderer, center, 15., motion, 1.);
+        let _ = ShowWindow(button, SW_SHOWNOACTIVATE);
+        // Create glass above the test target, as in production.
+        let mut panel = Overlay::new(&renderer, screen)?;
+        let shown = panel.show(&mut renderer, center, 15., motion);
         let hit = std::thread::spawn(move || WindowFromPoint(point).0 as usize).join();
         let mut rect = RECT::default();
         let bounds = GetWindowRect(panel.h, &mut rect);
@@ -374,4 +383,16 @@ fn cross_thread_hit_through_rendered_glass() -> Result<()> {
         assert_eq!(hit.unwrap(), button.0 as usize);
     }
     Ok(())
+}
+
+#[test]
+fn passive_solid_glass() {
+    assert_eq!(passive_style().0 & 0x080800a8, 0x080800a8);
+    let source = include_str!("overlay.rs")
+        .split("// Ask USER32")
+        .next()
+        .unwrap();
+    assert!(!source.contains("HWND_TOPMOST"));
+    assert!(source.contains("opacity: 1.,"));
+    assert!(source.contains("SourceConstantAlpha: 255"));
 }
