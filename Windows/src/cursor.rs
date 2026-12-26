@@ -192,14 +192,13 @@ impl Pointer {
         Ok(())
     }
 }
-pub fn art(
+fn art(
     style: &str,
     image: Option<&Image>,
     diameter: f32,
     dpi: f32,
     variant: usize,
 ) -> Result<HICON> {
-    let tray = variant >= 3;
     let n = (32. * dpi).round().clamp(16., 128.) as usize;
     let mut bytes = vec![0; n * n * 4];
     // Supersample the silhouette and retain premultiplied coverage at fractional DPI.
@@ -216,103 +215,83 @@ pub fn art(
                     let mut color = 0u32;
                     let ink = 0xff211e2b;
                     let white = 0xffffffff;
-                    if tray {
-                        let x = p.x * 0.87 + 13.5;
-                        let y = p.y * 0.87 + 9.;
-                        let oval =
-                            |a, b, w, h| vec2((x - a) / w, (y - b) / h).length_squared() < 1.;
-                        let dog = oval(x.clamp(6.6, 17.), 10.75, 3.3, 3.4)
-                            || oval(20., 5.8, 3.55, 4.2)
-                            || oval(x.clamp(20., 24.4), 6.7, 2., 2.)
-                            || [5.25, 8.55, 15.55, 18.65]
-                                .iter()
-                                .any(|a| oval(*a, y.clamp(12., 15.55), 1.15, 1.15))
-                            || ((0.5..5.).contains(&x)
-                                && (y - 4. - (x - 1.).max(0.).sqrt() * 3.).abs() < 1.25);
-                        if dog && !oval(21.2, 4.42, 0.73, 0.73) && !oval(16.55, 5.98, 2.81, 4.44)
-                            || oval(16.54, 5.34, 1.94, 3.67)
-                        {
-                            color = if variant == 4 { 0x88888888 } else { white }
+                    let q = p / (diameter * if variant == 2 { 0.304 } else { 0.5 });
+                    let (a, b) = (q.x, q.y);
+                    let r = q.length();
+                    if variant == 2 {
+                        let d =
+                            p.x.abs()
+                                .max(p.y.abs() - 9.)
+                                .min((p.y.abs() - 9.).abs().max(p.x.abs() - 2.48));
+                        if d < 1.5 {
+                            color = if d < 0.72 { ink } else { white }
                         }
-                    } else {
-                        let q = p / (diameter * if variant == 2 { 0.304 } else { 0.5 });
-                        let (a, b) = (q.x, q.y);
-                        let r = q.length();
-                        if variant == 2 {
-                            let d =
-                                p.x.abs()
-                                    .max(p.y.abs() - 9.)
-                                    .min((p.y.abs() - 9.).abs().max(p.x.abs() - 2.48));
-                            if d < 1.5 {
-                                color = if d < 0.72 { ink } else { white }
-                            }
+                    }
+                    if variant == 1 {
+                        let z = p - vec2(0.36, -0.36) * diameter;
+                        let d = (z.x - 2.5)
+                            .abs()
+                            .max(z.y.abs() - 2.8)
+                            .min((z.y + 2.5).abs().max(z.x.abs() - 2.8))
+                            .min(
+                                (z.x + z.y).abs() * 0.71
+                                    + 2. * (z.abs().max_element() - 2.).max(0.),
+                            );
+                        if d < 1.8 {
+                            color = if d < 0.84 { ink } else { white }
                         }
-                        if variant == 1 {
-                            let z = p - vec2(0.36, -0.36) * diameter;
-                            let d = (z.x - 2.5)
-                                .abs()
-                                .max(z.y.abs() - 2.8)
-                                .min((z.y + 2.5).abs().max(z.x.abs() - 2.8))
-                                .min(
-                                    (z.x + z.y).abs() * 0.71
-                                        + 2. * (z.abs().max_element() - 2.).max(0.),
-                                );
-                            if d < 1.8 {
-                                color = if d < 0.84 { ink } else { white }
-                            }
-                        }
-                        if let Some(img) = image {
-                            if a.abs() < 1. && b.abs() < 1. {
-                                let i = (((b * 0.5 + 0.5) * img.h as f32) as u32 * img.w
-                                    + ((a * 0.5 + 0.5) * img.w as f32) as u32)
-                                    as usize
-                                    * 4;
-                                if let Some(v) = img.data.get(i..i + 4) {
-                                    if v[3] > 0 {
-                                        color = u32::from_be_bytes([v[3], v[0], v[1], v[2]])
-                                    }
+                    }
+                    if let Some(img) = image {
+                        if a.abs() < 1. && b.abs() < 1. {
+                            let i = (((b * 0.5 + 0.5) * img.h as f32) as u32 * img.w
+                                + ((a * 0.5 + 0.5) * img.w as f32) as u32)
+                                as usize
+                                * 4;
+                            if let Some(v) = img.data.get(i..i + 4) {
+                                if v[3] > 0 {
+                                    color = u32::from_be_bytes([v[3], v[0], v[1], v[2]])
                                 }
                             }
-                        } else {
-                            let d = match style {
-                                "badge" => (a.abs() * 1.17).max(b.abs()),
-                                "onigiri" => (-b * 0.75 + a.abs() * 0.88).max(b).max(r * 0.76),
-                                "star" => r * (1.26 + 0.34 * (4. * a.atan2(-b)).cos()),
-                                _ => r,
-                            };
-                            if d < 1. {
-                                color = if d > 0.87 {
-                                    white
-                                } else if d > 0.74 {
-                                    ink
-                                } else {
-                                    match style {
-                                        "badge" => {
-                                            if b < -0.35 {
-                                                0xff4a9aca
-                                            } else if r < 0.24 || b > 0.35 && a.abs() < 0.35 {
-                                                ink
-                                            } else {
-                                                white
-                                            }
+                        }
+                    } else {
+                        let d = match style {
+                            "badge" => (a.abs() * 1.17).max(b.abs()),
+                            "onigiri" => (-b * 0.75 + a.abs() * 0.88).max(b).max(r * 0.76),
+                            "star" => r * (1.26 + 0.34 * (4. * a.atan2(-b)).cos()),
+                            _ => r,
+                        };
+                        if d < 1. {
+                            color = if d > 0.87 {
+                                white
+                            } else if d > 0.74 {
+                                ink
+                            } else {
+                                match style {
+                                    "badge" => {
+                                        if b < -0.35 {
+                                            0xff4a9aca
+                                        } else if r < 0.24 || b > 0.35 && a.abs() < 0.35 {
+                                            ink
+                                        } else {
+                                            white
                                         }
-                                        "onigiri" => {
-                                            if b > 0.1 && a.abs() < 0.3 {
-                                                ink
-                                            } else {
-                                                white
-                                            }
+                                    }
+                                    "onigiri" => {
+                                        if b > 0.1 && a.abs() < 0.3 {
+                                            ink
+                                        } else {
+                                            white
                                         }
-                                        "star" => 0xffffc130,
-                                        _ => {
-                                            let z = rotate(q, 0.47);
-                                            if (z.x.abs() - 0.25 - 0.84 * z.y * z.y).abs() < 0.09 {
-                                                white
-                                            } else if a + b > 0.45 {
-                                                0xff94c711
-                                            } else {
-                                                0xffcaf210
-                                            }
+                                    }
+                                    "star" => 0xffffc130,
+                                    _ => {
+                                        let z = rotate(q, 0.47);
+                                        if (z.x.abs() - 0.25 - 0.84 * z.y * z.y).abs() < 0.09 {
+                                            white
+                                        } else if a + b > 0.45 {
+                                            0xff94c711
+                                        } else {
+                                            0xffcaf210
                                         }
                                     }
                                 }
@@ -337,7 +316,7 @@ pub fn art(
         let mask_bytes = vec![0u8; n * n];
         let mask = CreateBitmap(n as i32, n as i32, 1, 1, Some(mask_bytes.as_ptr().cast()));
         let h = CreateIconIndirect(&ICONINFO {
-            fIcon: tray.into(),
+            fIcon: FALSE,
             xHotspot: n as u32 / 2,
             yHotspot: n as u32 / 2,
             hbmMask: mask,
