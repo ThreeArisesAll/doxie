@@ -43,7 +43,9 @@ This schema defines the drop-in character pack format under `Characters/<id>/cha
 
 - `kind`: `"mesh3d"` or `"anime2d"`.
 - `cursor_prop.kind`: `"tennis_ball"` | `"badge"` | `"onigiri"` | `"star"` | `"custom"`. If `icon` is provided, the engine loads the RGBA PNG for the cursor overlay/custom cursor; otherwise it renders the built-in procedural prop vector.
-- `sounds`: optional relative WAV paths (48 kHz mono 16-bit PCM recommended). Missing entries fall back cleanly to built-in sounds or gentle procedural defaults.
+- `sounds`: optional relative WAV paths (48 kHz mono 16-bit PCM recommended). Non-Biscuit packs remain silent on missing entries instead of falling back to dog barks.
+- `performance` *(optional v1 extension)*: per-character motion & accent personality (`response_scale`, `sprint_scale`, `bounce_amp`, `brake_tilt`, `run_lean`, `tap_squash`, `sit_delay`, `accent_color: [r, g, b]`, `accent_style: "rays" | "ring" | "arc" | "fan" | "hex" | "star4" | "slash" | "moon"`).
+- `anime2d.frame_meta` *(optional v1 extension)*: per-tile metadata keyed by tile index (`contact_uv: [u, v]` for exact tap-effect placement at hand/weapon/fan/shield tip; `support_uv: [u, v]`).
 
 ## Backend 1: `anime2d` (Multi-View 2.5D Sticker Engine)
 

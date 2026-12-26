@@ -33,6 +33,87 @@ pub struct Clip {
     pub looping: bool,
 }
 #[derive(Deserialize, Clone)]
+pub struct FrameMeta {
+    #[serde(default)]
+    pub contact_uv: Option<[f32; 2]>,
+    #[serde(default)]
+    pub support_uv: Option<[f32; 2]>,
+}
+fn d_one() -> f32 {
+    1.
+}
+fn d_bounce() -> f32 {
+    0.04
+}
+fn d_brake() -> f32 {
+    0.13
+}
+fn d_lean() -> f32 {
+    0.08
+}
+fn d_squash() -> f32 {
+    0.09
+}
+fn d_sit() -> f32 {
+    0.68
+}
+fn d_accent_color() -> [f32; 3] {
+    [0.133, 0.084, 0.14]
+}
+fn d_accent_style() -> String {
+    "rays".into()
+}
+#[derive(Deserialize, Clone)]
+pub struct Performance {
+    #[serde(default = "d_one")]
+    pub response_scale: f32,
+    #[serde(default = "d_one")]
+    pub sprint_scale: f32,
+    #[serde(default = "d_bounce")]
+    pub bounce_amp: f32,
+    #[serde(default = "d_brake")]
+    pub brake_tilt: f32,
+    #[serde(default = "d_lean")]
+    pub run_lean: f32,
+    #[serde(default = "d_squash")]
+    pub tap_squash: f32,
+    #[serde(default = "d_sit")]
+    pub sit_delay: f32,
+    #[serde(default = "d_accent_color")]
+    pub accent_color: [f32; 3],
+    #[serde(default = "d_accent_style")]
+    pub accent_style: String,
+}
+impl Default for Performance {
+    fn default() -> Self {
+        Self {
+            response_scale: d_one(),
+            sprint_scale: d_one(),
+            bounce_amp: d_bounce(),
+            brake_tilt: d_brake(),
+            run_lean: d_lean(),
+            tap_squash: d_squash(),
+            sit_delay: d_sit(),
+            accent_color: d_accent_color(),
+            accent_style: d_accent_style(),
+        }
+    }
+}
+impl Performance {
+    pub fn style_id(&self) -> f32 {
+        match self.accent_style.as_str() {
+            "ring" => 1.,
+            "arc" => 2.,
+            "fan" => 3.,
+            "hex" => 4.,
+            "star4" => 5.,
+            "slash" => 6.,
+            "moon" => 7.,
+            _ => 0.,
+        }
+    }
+}
+#[derive(Deserialize, Clone)]
 pub struct Atlas {
     pub atlas: String,
     pub tile_width: u32,
@@ -42,6 +123,8 @@ pub struct Atlas {
     pub facing_default: String,
     pub outline_width_scale: f32,
     pub states: HashMap<String, Clip>,
+    #[serde(default)]
+    pub frame_meta: HashMap<u32, FrameMeta>,
 }
 #[derive(Deserialize, Clone)]
 pub struct Mesh {
@@ -71,6 +154,8 @@ pub struct Character {
     pub cursor_prop: Prop,
     #[serde(default)]
     pub sounds: HashMap<String, String>,
+    #[serde(default)]
+    pub performance: Performance,
     pub anime2d: Option<Atlas>,
     pub mesh3d: Option<Mesh>,
     #[serde(skip)]
@@ -218,8 +303,29 @@ impl Character {
             }
             _ => return Err("bad backend".into()),
         }
+        c.performance.response_scale = c.performance.response_scale.clamp(0.4, 2.0);
+        c.performance.sprint_scale = c.performance.sprint_scale.clamp(0.5, 2.0);
+        c.performance.bounce_amp = c.performance.bounce_amp.clamp(0.0, 0.12);
+        c.performance.brake_tilt = c.performance.brake_tilt.clamp(0.0, 0.35);
+        c.performance.run_lean = c.performance.run_lean.clamp(0.0, 0.25);
+        c.performance.tap_squash = c.performance.tap_squash.clamp(0.0, 0.22);
+        c.performance.sit_delay = c.performance.sit_delay.clamp(0.2, 3.0);
+        if !c.performance.accent_color.iter().all(|v| v.is_finite() && (0.0..=1.0).contains(v)) {
+            c.performance.accent_color = d_accent_color();
+        }
         Ok(c)
     }
+}
+pub fn resolve_id<'a>(list: &'a [Character], saved: &str) -> &'a str {
+    if let Some(c) = list.iter().find(|c| c.id == saved) {
+        return &c.id;
+    }
+    if let Some(base) = saved.strip_suffix("_3d") {
+        if let Some(c) = list.iter().find(|c| c.id == base) {
+            return &c.id;
+        }
+    }
+    "biscuit"
 }
 pub fn scan(paths: Vec<PathBuf>) -> Vec<Character> {
     let mut list = vec![Character::biscuit()];
@@ -260,6 +366,7 @@ pub fn discover() -> Vec<Character> {
 #[derive(Default)]
 pub struct Playback {
     pub left: bool,
+    back: bool,
     state: &'static str,
     start: f32,
     last_tap: f32,
@@ -270,6 +377,15 @@ impl Playback {
             self.left = true
         } else if m.yaw.cos() > 0.15 {
             self.left = false
+        }
+        if m.travel > 0.15 {
+            if !self.back && m.yaw.sin() > 0.65 {
+                self.back = true
+            } else if self.back && m.yaw.sin() < 0.52 {
+                self.back = false
+            }
+        } else {
+            self.back = false
         }
         let key = if m.crash > 0.05 {
             "crash"
@@ -283,7 +399,7 @@ impl Playback {
             "sit"
         } else if m.brake > 0.32 {
             "brake"
-        } else if m.yaw.sin() > 0.65 && m.travel > 0.15 {
+        } else if self.back {
             "back_walk"
         } else {
             match m.gait {
@@ -299,14 +415,17 @@ impl Playback {
         }
         self.last_tap = m.tap_time;
         let s = a.states.get(key).unwrap_or(&a.states["idle"]);
-        let n = ((m.clock - self.start) * s.fps) as usize;
-        (
-            s.frames[if s.looping {
+        let idx = if matches!(key, "walk" | "trot" | "run" | "back_walk") && s.frames.len() >= 2 {
+            let phase = m.phase.rem_euclid(1.0);
+            ((phase * s.frames.len() as f32) as usize).min(s.frames.len() - 1)
+        } else {
+            let n = ((m.clock - self.start) * s.fps) as usize;
+            if s.looping {
                 n % s.frames.len()
             } else {
                 n.min(s.frames.len() - 1)
-            }],
-            self.left != (a.facing_default == "left"),
-        )
+            }
+        };
+        (s.frames[idx], self.left != (a.facing_default == "left"))
     }
 }

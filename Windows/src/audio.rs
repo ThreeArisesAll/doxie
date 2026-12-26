@@ -38,6 +38,7 @@ impl Audio {
         let (tx, rx) = mpsc::sync_channel(32);
         std::thread::spawn(move || unsafe {
             let root = resources().join("Sounds");
+            let is_biscuit = ch.id == "biscuit";
             let clips = [
                 ("tap_left", "PawLeft"),
                 ("tap_right", "PawRight"),
@@ -49,7 +50,13 @@ impl Audio {
                 ch.sounds
                     .get(k)
                     .and_then(|p| wav(&ch.root.join(p)))
-                    .or_else(|| wav(&root.join(format!("{name}.wav"))))
+                    .or_else(|| {
+                        if is_biscuit {
+                            wav(&root.join(format!("{name}.wav")))
+                        } else {
+                            None
+                        }
+                    })
                     .unwrap_or_default()
             });
             let fmt = WAVEFORMATEX {

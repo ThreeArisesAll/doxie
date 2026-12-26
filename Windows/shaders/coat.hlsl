@@ -1,7 +1,7 @@
 // Same column vectors and column-major memory layout as the CPU camera and rig.
 cbuffer Scene : register(b0) {
     column_major float4x4 projection, spin;
-    float4 eye, settings, accent, tile, sprite, motion, canvas;
+    float4 eye, settings, accent, accent_style, tile, sprite, motion, canvas;
     column_major float4x4 bones[64];
 };
 struct Ramp { float4 low,base,high,edge; };
@@ -78,15 +78,66 @@ float4 contour(float4 coord:SV_Position):SV_Target {
     float4 result=base+float4(paper*fill,fill);
     if(accent.z>0){
         float2 d=(p-accent.xy)/accent.z;
-        float progress=accent.w,radius=.54+.34*progress,dist=2;
-        [unroll] for(int i=0;i<5;i++){
-            float rad=-.29+.92*float(i);
-            float2 dir=float2(cos(rad),sin(rad));
-            float2 ray=d-dir*clamp(dot(dir,d),radius,radius+.28*(1-progress));
-            dist=min(dist,length(ray));
+        float progress=accent.w,dist=2;
+        int style=int(accent_style.w+0.5);
+        if(style==1){
+            // Water ring ripple (dafeiyu)
+            float2 q=float2(d.x*0.82,d.y*1.28);
+            float r1=0.38+0.58*progress;
+            float r2=0.22+0.42*progress;
+            dist=min(abs(length(q)-r1),abs(length(q)-r2)+0.04);
+        } else if(style==2){
+            // Single clean katana arc (claude / glm)
+            float ang=atan2(d.y,d.x);
+            float r=0.58+0.30*progress;
+            float arcMask=abs(ang+0.35)<1.05?0.0:0.4;
+            dist=abs(length(d)-r)+arcMask;
+        } else if(style==3){
+            // Three folding-fan rib arcs (qwen)
+            float ang=atan2(d.y,d.x);
+            [unroll] for(int i=0;i<3;i++){
+                float r=0.36+0.22*float(i)+0.28*progress;
+                float a=abs(ang+0.5)<0.85?0.0:0.35;
+                dist=min(dist,abs(length(d)-r)+a);
+            }
+        } else if(style==4){
+            // Golden hexagonal shield (gpt)
+            float2 q=abs(d);
+            float hex=max(q.x*0.866025+q.y*0.5,q.y);
+            float r=0.45+0.42*progress;
+            dist=min(abs(hex-r),abs(hex-r*0.68)+0.03);
+        } else if(style==5){
+            // Concave four-pointed star burst (gemini)
+            float r=0.48+0.44*progress;
+            float2 q=abs(d);
+            float s=pow(max(q.x,1e-4),0.62)+pow(max(q.y,1e-4),0.62);
+            dist=abs(pow(s,1.0/0.62)-r);
+        } else if(style==6){
+            // Rapier thrust point + piercing line (grok)
+            float2 dir=normalize(float2(0.86,-0.51));
+            float t1=clamp(dot(dir,d),-0.25-0.25*progress,0.68+0.35*progress);
+            float lineD=length(d-dir*t1);
+            float dotD=length(d-dir*(0.52+0.32*progress))-0.09*(1.0-0.5*progress);
+            dist=min(lineD,max(dotD,0.0));
+        } else if(style==7){
+            // Crescent moon arc + prism sparkle (kimi)
+            float r=0.52+0.36*progress;
+            float c1=abs(length(d)-r);
+            float c2=length(d-float2(0.22,-0.12));
+            float moon=(c2<r*0.82)?0.35:0.0;
+            dist=c1+moon;
+        } else {
+            // Classic 5-ray impact (biscuit / workercat / doubao)
+            float radius=.54+.34*progress;
+            [unroll] for(int i=0;i<5;i++){
+                float rad=-.29+.92*float(i);
+                float2 dir=float2(cos(rad),sin(rad));
+                float2 ray=d-dir*clamp(dot(dir,d),radius,radius+.28*(1-progress));
+                dist=min(dist,length(ray));
+            }
         }
         float opacity=(1-smoothstep(.081,.143,dist))*(1-progress*progress);
-        float3 tick=lerp(float3(.133,.084,.14),float3(1,1,1),smoothstep(.042,.081,dist));
+        float3 tick=lerp(accent_style.rgb,float3(1,1,1),smoothstep(.042,.081,dist));
         result+=float4(tick*opacity,opacity)*(1-result.a);
     }
     // Resolved coverage, atlas, paper and ray contributions are already premultiplied.

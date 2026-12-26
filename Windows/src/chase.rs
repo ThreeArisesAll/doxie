@@ -262,6 +262,9 @@ pub struct Chase {
     pub braking_side: f32,
     pub velocity: V2,
     pub pace: f32,
+    pub response_scale: f32,
+    pub sprint_scale: f32,
+    pub sit_delay: f32,
     pub angular_speed: f32,
     pub hip_heading: f32,
     pub acceleration: V2,
@@ -276,6 +279,9 @@ impl Chase {
         Self {
             size: 21.,
             pace: 1.,
+            response_scale: 1.,
+            sprint_scale: 1.,
+            sit_delay: 0.68,
             pose: Motion::new(),
             ..Default::default()
         }
@@ -300,6 +306,9 @@ impl Chase {
             stages: std::mem::take(&mut self.stages),
             size: self.size,
             pace: self.pace,
+            response_scale: self.response_scale,
+            sprint_scale: self.sprint_scale,
+            sit_delay: self.sit_delay,
             crash_easter_egg: self.crash_easter_egg,
             ready: true,
             previous: p,
@@ -540,8 +549,9 @@ impl Chase {
         let ahead = V2::dot(self.filtered_mouse, project(forward))
             / max(V2::length(project(forward)), 0.01);
         let carry = max(0.0, ahead) * 0.46 * smooth(0.1, 7.0, screen_gap);
-        let gain = self.pace * (13.8 + 4.1 * smooth(40.0, 410.0, screen_gap));
-        let speed_limit = self.pace * (690.0 + screen_gap * 6.0);
+        let eff_pace = self.pace * mix(self.response_scale, self.sprint_scale, pose.run);
+        let gain = eff_pace * (13.8 + 4.1 * smooth(40.0, 410.0, screen_gap));
+        let speed_limit = eff_pace * (690.0 + screen_gap * 6.0);
         let steering = mix(1.0, 0.34, smooth(0.55, 2.7, demand));
         let desired_speed = min(speed_limit, screen_gap * gain + carry) * steering;
         let mut desired = delta * (desired_speed / max(0.06, screen_gap));
@@ -553,7 +563,7 @@ impl Chase {
         } else {
             19.0
         };
-        let max_accel = self.pace * (13400.0 + screen_gap * 173.0);
+        let max_accel = eff_pace * (13400.0 + screen_gap * 173.0);
         let mut impulse = (desired - self.velocity) * damp(accel, dt);
         impulse *= min(1.0, max_accel * dt / max(0.001, V2::length(impulse)));
         self.acceleration = mix(self.acceleration, impulse / dt, damp(19.0, dt));
@@ -650,7 +660,7 @@ impl Chase {
         } else {
             self.rest_time = 0.0;
         }
-        if self.rest_time > 0.68 {
+        if self.rest_time > self.sit_delay {
             self.sit_progress = min(1.0, self.sit_progress + dt / 0.47)
         }
         if self.mouse_rest < 0.07 || real_speed > 8.0 || self.pause_age < 0.24 {

@@ -6,14 +6,17 @@ pub fn proof(dir: &Path, list: &[Character]) -> Result<()> {
     let mut all = Vec::new();
     for ch in list {
         let mut r = Renderer::new(ch)?;
-        let mut page = vec![0; (n * n * 4 * 6) as usize];
+        let mut page = vec![0; (n * n * 4 * 9) as usize];
         for (i, (action, t, angle)) in [
-            (Action::Idle, 0.24, -0.63),
-            (Action::Run, 0.09, 0.),
-            (Action::Walk, 0.23, 2.47),
-            (Action::TapL, 0.23, -0.37),
-            (Action::TapL, 0.4, -0.37),
-            (Action::Sit, 0.81, -1.2),
+            (Action::Idle, 0.24, -0.35),
+            (Action::Walk, 0.25, 0.0),
+            (Action::Run, 0.15, 0.0),
+            (Action::Walk, 0.25, 1.57),
+            (Action::Brake, 0.37, 0.0),
+            (Action::Sit, 0.81, -0.45),
+            (Action::TapL, 0.42, -0.25),
+            (Action::TapR, 0.42, -0.25),
+            (Action::Crash, 0.35, 0.0),
         ]
         .into_iter()
         .enumerate()
@@ -31,7 +34,7 @@ pub fn proof(dir: &Path, list: &[Character]) -> Result<()> {
                 Frame {
                     camera,
                     line: 6.,
-                    wire: i == 1 && r.model.is_some(),
+                    wire: i == 2 && r.model.is_some(),
                     opacity: 1.,
                     motion: m,
                 },
@@ -47,7 +50,7 @@ pub fn proof(dir: &Path, list: &[Character]) -> Result<()> {
         png(
             &dir.join(format!("{}_proof.png", ch.id)),
             n * 3,
-            n * 2,
+            n * 3,
             &page,
         )?;
         println!("{}", ch.id)

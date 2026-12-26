@@ -277,7 +277,7 @@ pub fn art(
                             let d = match style {
                                 "badge" => (a.abs() * 1.17).max(b.abs()),
                                 "onigiri" => (-b * 0.75 + a.abs() * 0.88).max(b).max(r * 0.76),
-                                "star" => r * (1.22 + 0.31 * (5. * a.atan2(-b)).cos()),
+                                "star" => r * (1.26 + 0.34 * (4. * a.atan2(-b)).cos()),
                                 _ => r,
                             };
                             if d < 1. {

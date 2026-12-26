@@ -209,3 +209,19 @@ fn state_priority_and_mirror_dead_band() {
     m.yaw = 0.;
     assert_eq!(player.frame(m, &atlas), (9, false));
 }
+
+#[test]
+fn performance_and_legacy_3d_migration() {
+    let mut list = vec![Character::biscuit()];
+    let mut c = Character::biscuit();
+    c.id = "claude".into();
+    list.push(c);
+    assert_eq!(resolve_id(&list, "claude_3d"), "claude");
+    assert_eq!(resolve_id(&list, "missing_3d"), "biscuit");
+    let p: Performance = serde_json::from_str(
+        r#"{"response_scale":1.23,"sprint_scale":1.35,"bounce_amp":0.06,"accent_style":"star4","accent_color":[0.59,0.45,0.96]}"#,
+    )
+    .unwrap();
+    assert_eq!(p.style_id(), 5.);
+    assert!((p.response_scale - 1.23).abs() < 1e-5);
+}

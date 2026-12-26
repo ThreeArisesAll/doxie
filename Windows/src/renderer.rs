@@ -22,6 +22,7 @@ struct Scene {
     eye: V4,
     settings: V4,
     accent: V4,
+    accent_style: V4,
     tile: V4,
     sprite: V4,
     motion: V4,
@@ -371,6 +372,13 @@ impl Renderer {
         s.canvas = vec4(self.character.ground_anchor_y, 0., 0., f.opacity);
         let px = h as f32 / (2. * c.radius);
         let anchor = c.pixel(V3::ZERO, w, h);
+        let perf = &self.character.performance;
+        s.accent_style = vec4(
+            perf.accent_color[0],
+            perf.accent_color[1],
+            perf.accent_color[2],
+            perf.style_id(),
+        );
         let contact = if let Some(a) = &self.character.anime2d {
             let (n, flip) = self.player.frame(m, a);
             let x = 1. / a.cols as f32;
@@ -378,24 +386,37 @@ impl Renderer {
             s.tile = vec4((n % a.cols) as f32 * x, (n / a.cols) as f32 * y, x, y);
             let dir = if self.player.left { -1. } else { 1. };
             let size = px * 3.22;
-            s.sprite = vec4(
-                anchor.x,
-                anchor.y,
-                size,
-                if flip { -1. } else { 1. } * a.tile_height as f32 / a.tile_width as f32,
-            );
+            let sprite_w = if flip { -1. } else { 1. } * a.tile_height as f32 / a.tile_width as f32;
+            let (sup_x, sup_y) = a
+                .frame_meta
+                .get(&n)
+                .and_then(|fm| fm.support_uv)
+                .map(|[u, v]| (u, v))
+                .unwrap_or((0.5, self.character.ground_anchor_y));
+            s.canvas.x = sup_y;
+            let anchor_adj = anchor + vec2((0.5 - sup_x) / sprite_w * size, 0.);
+            s.sprite = vec4(anchor_adj.x, anchor_adj.y, size, sprite_w);
             s.canvas.y = 0.5 / a.tile_width as f32;
             s.canvas.z = 0.5 / a.tile_height as f32;
             s.motion = vec4(
-                1. + 0.012 * (m.clock * 2.67).sin() + 0.058 * m.lift() - 0.09 * m.impact()
+                1. + 0.012 * (m.clock * 2.67).sin() + 0.058 * m.lift()
+                    - perf.tap_squash * m.impact()
                     + 0.03 * m.recoil(),
-                -0.04 * m.travel * (m.phase * TAU).sin().abs(),
-                dir * (0.13 * m.brake - 0.08 * m.travel - 0.05 * m.reach())
+                -perf.bounce_amp * m.travel * (m.phase * TAU).sin().abs(),
+                dir * (perf.brake_tilt * m.brake - perf.run_lean * m.travel - 0.05 * m.reach())
                     + 0.19 * m.crash * (m.clock * 16.).sin(),
                 0.023 * m.crash * (m.clock * 35.).sin(),
             );
             s.settings.x *= a.outline_width_scale;
-            anchor + vec2(dir * 0.29, -0.12) * size
+            if let Some([u, v]) = a.frame_meta.get(&n).and_then(|fm| fm.contact_uv) {
+                let dx0 = u - 0.5;
+                let dy0 = v - s.canvas.x;
+                let py = dy0 * s.motion.x + s.motion.y;
+                let px_off = dx0 / sprite_w + s.motion.z * dy0 + s.motion.w;
+                anchor_adj + vec2(px_off, py) * size
+            } else {
+                anchor_adj + vec2(dir * 0.29, -0.12) * size
+            }
         } else {
             let a = self.character.mesh3d.as_ref().unwrap();
             s.settings.x *= a.outline_width_scale;

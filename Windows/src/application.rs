@@ -171,8 +171,10 @@ pub fn run(system_only: bool, id: Option<&str>) -> Result<()> {
         let tray = Tray::new(h);
         tray.refresh(&s)?;
         let list = discover();
-        if !list.iter().any(|c| c.id == s.character_id) {
-            s.character_id = "biscuit".into()
+        let resolved = resolve_id(&list, &s.character_id).to_owned();
+        if resolved != s.character_id {
+            s.character_id = resolved;
+            let _ = s.save();
         }
         let mut renderer = None::<Renderer>;
         let mut audio = None::<Audio>;
@@ -293,6 +295,9 @@ pub fn run(system_only: bool, id: Option<&str>) -> Result<()> {
                 chase.stages = panels.iter().map(|p| p.screen).collect();
                 chase.crash_easter_egg = ch.supports_crash();
                 chase.pace = [0.69, 1., 1.48][s.speed_index];
+                chase.response_scale = ch.performance.response_scale;
+                chase.sprint_scale = ch.performance.sprint_scale;
+                chase.sit_delay = ch.performance.sit_delay;
                 chase.size = 0.;
                 active = true;
                 previous = Instant::now();
