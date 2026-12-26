@@ -25,7 +25,7 @@ pub fn proof(dir: &Path, list: &[Character]) -> Result<()> {
             m.yaw = angle;
             let camera = r.camera(Camera {
                 angle,
-                radius: if ch.supports_crash() { 2.04 } else { 3.06 },
+                radius: if ch.supports_crash() { 2.42 } else { 3.55 },
                 ..Default::default()
             });
             let p = r.render_to_rgba(

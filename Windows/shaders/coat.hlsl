@@ -64,20 +64,23 @@ float4 contour(float4 coord:SV_Position):SV_Target {
     float2 p=coord.xy;
     float4 base=sampleBody(p);
     float width=settings.x;
-    if(width<.1||base.a>.999)return finishColor(base);
-    float border=0,keyline=0;
-    [unroll] for(uint k=0;k<16;k++){
-        border=max(border,sampleBody(p+circle[k]*width).a);
-        if((k&1)==0){
-            border=max(border,sampleBody(p+circle[k]*(.52*width)).a);
-            keyline=max(keyline,sampleBody(p+circle[k]*min(1.7,width*.225)).a);
+    float4 result=base;
+    if(width>=.1&&base.a<=.999){
+        float border=0,keyline=0;
+        [unroll] for(uint k=0;k<16;k++){
+            border=max(border,sampleBody(p+circle[k]*width).a);
+            if((k&1)==0){
+                border=max(border,sampleBody(p+circle[k]*(.52*width)).a);
+                keyline=max(keyline,sampleBody(p+circle[k]*min(1.7,width*.225)).a);
+            }
         }
+        float3 paper=lerp(float3(1,.998,.988),float3(.074,.051,.11),keyline*.86);
+        float fill=border*(1-base.a);
+        result=base+float4(paper*fill,fill);
     }
-    float3 paper=lerp(float3(1,.998,.988),float3(.074,.051,.11),keyline*.86);
-    float fill=border*(1-base.a);
-    float4 result=base+float4(paper*fill,fill);
     if(accent.z>0){
         float2 d=(p-accent.xy)/accent.z;
+        if(sprite.w<0) d.x=-d.x;
         float progress=accent.w,dist=2;
         int style=int(accent_style.w+0.5);
         if(style==1){
@@ -138,7 +141,8 @@ float4 contour(float4 coord:SV_Position):SV_Target {
         }
         float opacity=(1-smoothstep(.081,.143,dist))*(1-progress*progress);
         float3 tick=lerp(accent_style.rgb,float3(1,1,1),smoothstep(.042,.081,dist));
-        result+=float4(tick*opacity,opacity)*(1-result.a);
+        // Draw tap accent over foreground so waist/paw impacts are never occluded by character body
+        result=float4(tick*opacity,opacity)+result*(1-opacity);
     }
     // Resolved coverage, atlas, paper and ray contributions are already premultiplied.
     return finishColor(result);
