@@ -20,3 +20,10 @@ __pycache__/
 xcuserdata/
 .env
 .env.*
+/Windows/target/
+/Windows/build/
+/Windows/proof/
+/Tools/anime_pipeline/raw/
+/Tools/anime_pipeline/calls.txt
+/Art/anime_3d/qa_3d_*.png
+
