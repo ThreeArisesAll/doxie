@@ -2,19 +2,27 @@
 
 移动鼠标，黑棕腊肠犬 Biscuit 就会追着网球走、小跑或奔跑。停下来，它会追上球、坐下歇一会儿。单击左键或右键，它会伸出前爪拍球，落爪时发出一声轻响。快速奔跑时，它还会兴奋地叫一声。
 
-Doxie 是一个原生 macOS 菜单栏应用。网球中心标记实际点击位置。小狗由 Metal 实时渲染，能在桌面、Finder、浏览器和编辑器之间跟随鼠标。
+Doxie 常驻 Windows 系统托盘或 macOS 菜单栏。Windows 版在系统指针旁显示网球，点击位置仍由系统指针决定。macOS 版用网球中心标记点击位置。两端均支持实时渲染的 3D 腊肠犬。
 
-**[下载 Apple Silicon 版](https://github.com/ThreeArisesAll/doxie/releases/download/v1.2.0/Doxie-v1.2.0-macOS-arm64.zip)** · [所有版本与校验文件](https://github.com/ThreeArisesAll/doxie/releases) · [从源码编译](#编译) · [查看三维模型](#三维检查器)
+**[下载 Windows x64 版](https://github.com/ThreeArisesAll/doxie/releases/download/v1.3.0/Doxie-v1.3.0-windows-x64.zip)** · **[下载 macOS Apple Silicon 版](https://github.com/ThreeArisesAll/doxie/releases/download/v1.2.0/Doxie-v1.2.0-macOS-arm64.zip)** · [所有版本与校验文件](https://github.com/ThreeArisesAll/doxie/releases) · [Windows 构建](#windows-编译与打包) · [macOS 构建](#编译) · [查看三维模型](#三维检查器)
 
 ![Biscuit 的 Metal 着色、三角网格、骨骼、多个视角与前爪拍击动作](Docs/Doxie-3D.png)
 
 ## 切换菜单语言
 
-菜单默认使用英文，包括从旧版本升级时。点击菜单栏的小狗图标，选择 **Language → 简体中文**。想切回英文时，选择 **语言 → English**。选择后立即生效，重启后仍会保留。切换语言不会改变系统语言、暂停状态、尺寸、跟随速度、音效或登录项。
+菜单默认使用英文，包括从旧版本升级时。点击系统托盘或菜单栏的小狗图标，选择 **Language → 简体中文**。想切回英文时，选择 **语言 → English**。选择后立即生效，重启后仍会保留。切换语言不会改变系统语言、暂停状态、尺寸、跟随速度、音效或登录项。
 
 The menu defaults to English. Select **Language → 简体中文** for Simplified Chinese or **语言 → English** to switch back. Doxie remembers your choice.
 
 ## 安装与日常使用
+
+### Windows 10 / 11 x64
+
+完整解压 `Doxie-v1.3.0-windows-x64.zip`，保留 `Doxie` 文件夹内的 `Resources` 和 `Characters`，双击 `doxie.exe`。从系统托盘的小狗图标选择 **Character** 切换角色。更新前请先退出旧版。程序未进行 Windows 代码签名。
+
+[Windows 发布说明与校验文件](https://github.com/ThreeArisesAll/doxie/releases/tag/v1.3.0) · [Windows 编译与打包](#windows-编译与打包)
+
+### macOS
 
 1. 下载并解压 Release 中的 `Doxie-v1.2.0-macOS-arm64.zip`。如已运行旧版本，先从菜单栏退出。
 2. 将 `Doxie.app` 拖入「应用程序」，双击打开。
@@ -143,7 +151,7 @@ defaults delete studio.biscuit.Doxie
 
 ## Windows 版（原生 Rust + Win32 + Direct3D 11 + DirectComposition）
 
-Windows 10 / 11 原生移植版本位于 [`Windows/`](Windows/)，完整复刻了原版 `Biscuit` 的 29° 斜俯视追逐物理、40 骨四足 IK、三渲二明暗与 16 方向白色贴纸轮廓，同时扩展了可插拔多角色双引擎底座（[`Characters/SCHEMA.md`](Characters/SCHEMA.md)），无需 Electron 或任何外部重型运行时（单可执行文件约 `1.11 MB`）。
+Windows 客户端位于 [`Windows/`](Windows/)。Biscuit 使用 29° 斜俯视摄像机、40 根骨骼和四足逆运动学。角色扩展包的结构见 [`Characters/SCHEMA.md`](Characters/SCHEMA.md)。
 
 ![Doxie Windows Direct3D 11 实时着色、三角网格、多视角、拍击特效与坐姿](Docs/Doxie-Windows.png)
 
@@ -165,6 +173,7 @@ Windows 10 / 11 原生移植版本位于 [`Windows/`](Windows/)，完整复刻�
 cargo test --manifest-path Windows/Cargo.toml
 
 # 构建 Release 便携包与 SHA-256 校验文件（输出至 Windows/build/windows/）
+$env:CARGO_TARGET_X86_64_PC_WINDOWS_MSVC_RUSTFLAGS = '-C target-feature=+crt-static'
 pwsh -File Windows/build.ps1
 
 # 关闭已运行的 Doxie，保持普通应用前台稳定。需要 Python 3.10+ 和 pywin32
