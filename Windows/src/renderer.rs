@@ -191,6 +191,16 @@ impl Renderer {
                     create_device(None, D3D_DRIVER_TYPE_WARP)?
                 }
             };
+            Self::on_device(ch, d, ctx)
+        }
+    }
+    // Keep the composition swap chains (and the last visible frame) valid
+    // while loading a different character. Never reorder glass on a switch.
+    pub fn with_character(&self, ch: &Character) -> Result<Self> {
+        Self::on_device(ch, self.device.clone(), self.ctx.clone())
+    }
+    fn on_device(ch: &Character, d: ID3D11Device, ctx: ID3D11DeviceContext) -> Result<Self> {
+        unsafe {
             let samples = [4, 2]
                 .into_iter()
                 .find(|&n| {
@@ -360,6 +370,9 @@ impl Renderer {
             c.radius *= m.radius_scale
         }
         c
+    }
+    pub fn canvas_alpha(&self) -> f32 {
+        self.scene.canvas.w
     }
     fn prepare(&mut self, f: Frame, w: u32, h: u32) {
         let c = f.camera;

@@ -151,12 +151,7 @@ pub fn menu(h: HWND, s: &mut Settings, list: &[Character], system_only: bool) ->
         if s.paused {
             m.add(1, "Enable Doxie", "启用 Doxie", false)?
         } else {
-            m.add(
-                1,
-                "Pause and Restore System Pointer",
-                "暂停并恢复系统指针",
-                false,
-            )?
+            m.add(1, "Pause Doxie", "暂停 Doxie", false)?
         }
         m.add(0, "", "", false)?;
         let chars = std::mem::ManuallyDrop::new(Menu(m.sub("Character", "角色")?, zh));
@@ -226,7 +221,7 @@ pub fn menu(h: HWND, s: &mut Settings, list: &[Character], system_only: bool) ->
                 ("Badge", "工牌"),
                 ("Onigiri", "饭团"),
                 ("Star", "星星"),
-                ("Keep System Pointer", "保留系统指针"),
+                ("Hide Prop", "隐藏道具"),
             ],
             idx,
         )?;
@@ -250,8 +245,9 @@ pub fn menu(h: HWND, s: &mut Settings, list: &[Character], system_only: bool) ->
         m.add(5, "Launch at Login", "登录时启动", login())?;
         m.add(6, "Quit Doxie", "退出 Doxie", false)?;
         let mut p = POINT::default();
-        GetCursorPos(&mut p)?;
-        let _ = SetForegroundWindow(h);
+        // A keyboard invocation can arrive without an accessible pointer.
+        let _ = GetCursorPos(&mut p);
+        // Never promote the hidden owner over the editor or an IME window.
         let id = TrackPopupMenu(
             m.0,
             TPM_RETURNCMD | TPM_RIGHTBUTTON,

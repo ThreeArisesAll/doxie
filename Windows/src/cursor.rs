@@ -1,26 +1,21 @@
 use crate::{
     character::{Character, Image},
     math::*,
-    overlay::dib,
+    overlay::{paint_layer, passive_style},
     Result,
 };
-use std::{
-    process::{self, Child, Command},
-    sync::atomic::{AtomicBool, Ordering::SeqCst},
-};
 use windows::{
-    core::BOOL,
+    core::w,
     Win32::{
         Foundation::*,
-        Graphics::Gdi::*,
-        System::{Console::*, Threading::*},
+        System::Threading::*,
         UI::{
             Input::{KeyboardAndMouse::*, *},
             WindowsAndMessaging::*,
         },
     },
 };
-static CHANGED: AtomicBool = AtomicBool::new(false);
+// Explicit recovery for users of older releases only.
 pub fn reset() -> Result<()> {
     unsafe {
         SystemParametersInfoW(
@@ -31,25 +26,6 @@ pub fn reset() -> Result<()> {
         )?
     }
     Ok(())
-}
-pub fn restore() {
-    if CHANGED.load(SeqCst) && reset().is_ok() {
-        CHANGED.store(false, SeqCst)
-    }
-}
-pub fn install_hooks() {
-    let old = std::panic::take_hook();
-    std::panic::set_hook(Box::new(move |p| {
-        restore();
-        old(p)
-    }));
-    unsafe extern "system" fn ctrl(_: u32) -> BOOL {
-        restore();
-        FALSE
-    }
-    unsafe {
-        let _ = SetConsoleCtrlHandler(Some(ctrl), true);
-    }
 }
 struct Handle(HANDLE);
 impl Drop for Handle {
@@ -91,49 +67,13 @@ pub fn guard(pid: u32, mode: Option<&str>) -> Result<()> {
         reset()
     }
 }
-struct Watch {
-    child: Child,
-}
-impl Watch {
-    fn start() -> Result<Self> {
-        use std::{io::Read, process::Stdio};
-        let mut child = Command::new(std::env::current_exe()?)
-            .args(["--cursor-guard", &process::id().to_string(), "--handshake"])
-            .stdin(Stdio::piped())
-            .stdout(Stdio::piped())
-            .spawn()?;
-        let mut output = child.stdout.take().ok_or("missing guard pipe")?;
-        let (tx, rx) = std::sync::mpsc::channel();
-        std::thread::spawn(move || {
-            let mut marker = [0; 6];
-            let _ = tx.send(output.read_exact(&mut marker).is_ok() && &marker == b"ready\n");
-        });
-        let mut w = Self { child };
-        if rx.recv_timeout(std::time::Duration::from_secs(4)) != Ok(true)
-            || w.child.try_wait()?.is_some()
-        {
-            return Err("cursor guard unavailable".into());
-        }
-        Ok(w)
-    }
-}
-impl Drop for Watch {
-    fn drop(&mut self) {
-        use std::io::Write;
-        restore();
-        if !CHANGED.load(SeqCst) {
-            if let Some(mut input) = self.child.stdin.take() {
-                let _ = input.write_all(b"disarm");
-            }
-        }
-    }
-}
+// The prop belongs to our process. USER32 keeps ownership of every native
+// pointer, including custom text cursors. A crash simply destroys this HWND.
 #[derive(Default)]
 pub struct Pointer {
-    watch: Option<Watch>,
-    active: bool,
-    failed: bool,
+    window: Option<HWND>,
     dpi: f32,
+    last: Option<V2>,
 }
 impl Drop for Pointer {
     fn drop(&mut self) {
@@ -141,64 +81,76 @@ impl Drop for Pointer {
     }
 }
 impl Pointer {
+    pub fn invalidate(&mut self) {
+        // Reload artwork without creating another topmost window.
+        self.dpi = 0.;
+    }
     pub fn release(&mut self) {
-        restore();
-        self.active = false;
-        if !CHANGED.load(SeqCst) {
-            self.watch = None
+        if let Some(h) = self.window.take() {
+            unsafe {
+                let _ = DestroyWindow(h);
+            }
         }
+        self.last = None;
     }
-    pub fn sync(&mut self, c: &Character, style: &str, size: f32, dpi: f32) {
-        if self
-            .watch
-            .as_mut()
-            .is_some_and(|w| !matches!(w.child.try_wait(), Ok(None)))
-        {
-            self.release();
-            self.failed = true
+    pub fn sync(&mut self, c: &Character, style: &str, size: f32, dpi: f32, pos: V2) -> Result<()> {
+        unsafe {
+            if self.window.is_none() || dpi != self.dpi {
+                let icon = if style == "auto" {
+                    c.cursor_prop
+                        .icon
+                        .as_ref()
+                        .and_then(|p| Image::load(&c.root.join(p)).ok())
+                } else {
+                    None
+                };
+                let style = if style == "auto" {
+                    &c.cursor_prop.kind
+                } else {
+                    style
+                };
+                let (side, pixels) = art(style, icon.as_ref(), size, dpi)?;
+                if self.window.is_none() {
+                    self.window = Some(CreateWindowExW(
+                        passive_style(),
+                        w!("DoxieProp"),
+                        w!("Doxie"),
+                        WS_POPUP,
+                        0,
+                        0,
+                        0,
+                        0,
+                        None,
+                        None,
+                        None,
+                        None,
+                    )?);
+                }
+                paint_layer(self.window.unwrap(), side, side, &pixels)?;
+                self.dpi = dpi;
+            }
+            if self.last != Some(pos) {
+                let mut flags = SWP_NOSIZE | SWP_NOACTIVATE | SWP_NOZORDER;
+                if self.last.is_none() {
+                    flags |= SWP_SHOWWINDOW;
+                }
+                // Keep the hot spot and the text insertion point unobstructed.
+                SetWindowPos(
+                    self.window.unwrap(),
+                    None,
+                    (pos.x - 32. * dpi).floor() as i32,
+                    (-pos.y).floor() as i32,
+                    0,
+                    0,
+                    flags,
+                )?;
+                self.last = Some(pos);
+            }
         }
-        if self.failed || self.active && dpi == self.dpi {
-            return;
-        }
-        self.release();
-        if let Err(e) = self.apply(c, style, size, dpi) {
-            self.release();
-            self.failed = true;
-            eprintln!("Using native pointer: {e}")
-        }
-    }
-    fn apply(&mut self, c: &Character, style: &str, size: f32, dpi: f32) -> Result<()> {
-        let icon = if style == "auto" {
-            c.cursor_prop
-                .icon
-                .as_ref()
-                .and_then(|p| Image::load(&c.root.join(p)).ok())
-        } else {
-            None
-        };
-        let style = if style == "auto" {
-            &c.cursor_prop.kind
-        } else {
-            style
-        };
-        self.watch = Some(Watch::start()?);
-        for (variant, id) in [OCR_NORMAL, OCR_HAND, OCR_IBEAM].into_iter().enumerate() {
-            let h = art(style, icon.as_ref(), size, dpi, variant)?;
-            CHANGED.store(true, SeqCst);
-            unsafe { SetSystemCursor(HCURSOR(h.0), id)? }
-        }
-        self.dpi = dpi;
-        self.active = true;
         Ok(())
     }
 }
-fn art(
-    style: &str,
-    image: Option<&Image>,
-    diameter: f32,
-    dpi: f32,
-    variant: usize,
-) -> Result<HICON> {
+fn art(style: &str, image: Option<&Image>, diameter: f32, dpi: f32) -> Result<(u32, Vec<u8>)> {
     let n = (32. * dpi).round().clamp(16., 128.) as usize;
     let mut bytes = vec![0; n * n * 4];
     // Supersample the silhouette and retain premultiplied coverage at fractional DPI.
@@ -215,32 +167,9 @@ fn art(
                     let mut color = 0u32;
                     let ink = 0xff211e2b;
                     let white = 0xffffffff;
-                    let q = p / (diameter * if variant == 2 { 0.304 } else { 0.5 });
+                    let q = p / (diameter * 0.5);
                     let (a, b) = (q.x, q.y);
                     let r = q.length();
-                    if variant == 2 {
-                        let d =
-                            p.x.abs()
-                                .max(p.y.abs() - 9.)
-                                .min((p.y.abs() - 9.).abs().max(p.x.abs() - 2.48));
-                        if d < 1.5 {
-                            color = if d < 0.72 { ink } else { white }
-                        }
-                    }
-                    if variant == 1 {
-                        let z = p - vec2(0.36, -0.36) * diameter;
-                        let d = (z.x - 2.5)
-                            .abs()
-                            .max(z.y.abs() - 2.8)
-                            .min((z.y + 2.5).abs().max(z.x.abs() - 2.8))
-                            .min(
-                                (z.x + z.y).abs() * 0.71
-                                    + 2. * (z.abs().max_element() - 2.).max(0.),
-                            );
-                        if d < 1.8 {
-                            color = if d < 0.84 { ink } else { white }
-                        }
-                    }
                     if let Some(img) = image {
                         if a.abs() < 1. && b.abs() < 1. {
                             let i = (((b * 0.5 + 0.5) * img.h as f32) as u32 * img.w
@@ -311,21 +240,7 @@ fn art(
     if bytes.chunks_exact(4).filter(|p| p[3] > 100).count() < 8 {
         return Err("invisible cursor".into());
     }
-    unsafe {
-        let bm = dib(n as i32, n as i32, &bytes)?;
-        let mask_bytes = vec![0u8; n * n];
-        let mask = CreateBitmap(n as i32, n as i32, 1, 1, Some(mask_bytes.as_ptr().cast()));
-        let h = CreateIconIndirect(&ICONINFO {
-            fIcon: FALSE,
-            xHotspot: n as u32 / 2,
-            yHotspot: n as u32 / 2,
-            hbmMask: mask,
-            hbmColor: bm,
-        });
-        let _ = DeleteObject(mask.into());
-        let _ = DeleteObject(bm.into());
-        Ok(h?)
-    }
+    Ok((n as u32, bytes))
 }
 pub fn position() -> V2 {
     unsafe {
@@ -333,21 +248,6 @@ pub fn position() -> V2 {
         let _ = GetCursorPos(&mut p);
         // Pixel centers preserve half-open monitor bounds when inverting Y.
         vec2(p.x as f32 + 0.5, -(p.y as f32) - 0.5)
-    }
-}
-pub fn shape() -> usize {
-    unsafe {
-        let mut info = CURSORINFO {
-            cbSize: size_of::<CURSORINFO>() as u32,
-            ..Default::default()
-        };
-        if GetCursorInfo(&mut info).is_err() || info.flags != CURSOR_SHOWING {
-            return 3;
-        }
-        [IDC_ARROW, IDC_HAND, IDC_IBEAM]
-            .iter()
-            .position(|&id| LoadCursorW(None, id).ok() == Some(info.hCursor))
-            .unwrap_or(3)
     }
 }
 pub fn buttons() -> u16 {
@@ -381,6 +281,9 @@ pub unsafe fn raw(l: LPARAM) -> u16 {
     {
         return 0;
     }
+    if v.header.dwType != RIM_TYPEMOUSE.0 {
+        return 0;
+    }
     let bits = v.data.mouse.Anonymous.Anonymous.usButtonFlags;
     (bits & 1) | ((bits & 4) >> 1)
 }
@@ -389,10 +292,41 @@ pub unsafe fn raw(l: LPARAM) -> u16 {
 fn cursor_variants_without_installation() {
     for dpi in [1., 1.5, 2.] {
         for prop in ["tennis_ball", "badge", "onigiri", "star"] {
-            for v in 0..3 {
-                let h = art(prop, None, 13., dpi, v).unwrap();
-                unsafe { DestroyCursor(HCURSOR(h.0)).unwrap() }
-            }
+            let (side, bytes) = art(prop, None, 13., dpi).unwrap();
+            assert_eq!(bytes.len(), (side * side * 4) as usize);
+        }
+    }
+}
+
+#[test]
+fn mouse_only_no_system_writes() {
+    let runtime = include_str!("cursor.rs").split("#[test]").next().unwrap();
+    assert_eq!(runtime.matches("SPI_SETCURSORS").count(), 1);
+    assert!(!runtime.contains("SetSystemCursor"));
+    assert!(!runtime
+        .split("pub struct Pointer")
+        .nth(1)
+        .unwrap()
+        .contains("reset("));
+    assert_eq!(runtime.matches("RegisterRawInputDevices(").count(), 1);
+    assert!(runtime.contains("usUsagePage: 1,") && runtime.contains("usUsage: 2,"));
+    for source in [
+        runtime,
+        include_str!("application.rs"),
+        include_str!("controls.rs"),
+        include_str!("overlay.rs"),
+    ] {
+        for api in [
+            "SetWindowsHookEx",
+            "AttachThreadInput",
+            "SetForegroundWindow",
+            "SetActiveWindow",
+            "SetFocus(",
+            "BringWindowToTop",
+            "VK_RMENU",
+            "cursor::reset",
+        ] {
+            assert!(!source.contains(api), "{api}");
         }
     }
 }

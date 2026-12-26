@@ -153,7 +153,7 @@ pub fn run(list: &[Character], mut index: usize) -> Result<()> {
             None,
             None,
         )?;
-        let _ = ShowWindow(h, SW_SHOW);
+        let _ = ShowWindow(h, SW_SHOWNOACTIVATE);
         let (mut wire, mut rig, mut ink, mut play, mut orbit) = (false, false, true, true, true);
         let (mut yaw, mut tilt, mut zoom, mut phase) = (-0.73, PITCH, 2.24f32, 0f32);
         let mut action = Action::Walk;
