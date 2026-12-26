@@ -170,9 +170,17 @@ impl Overlay {
             let dims = (vec2(512., 448.) * dpi)
                 .round()
                 .min(screen.high - screen.low);
+            // HTTRANSPARENT only continues the search within the same thread.
+            // Layered + transparent lets USER32 skip the entire HWND across processes,
+            // including opaque pixels. Keep per-pixel alpha in the composition surface.
             let window = |style| {
                 CreateWindowExW(
-                    style | WS_EX_TRANSPARENT | WS_EX_TOPMOST | WS_EX_TOOLWINDOW | WS_EX_NOACTIVATE,
+                    style
+                        | WS_EX_LAYERED
+                        | WS_EX_TRANSPARENT
+                        | WS_EX_TOPMOST
+                        | WS_EX_TOOLWINDOW
+                        | WS_EX_NOACTIVATE,
                     w!("DoxieGlass"),
                     w!("Doxie"),
                     WS_POPUP,
@@ -187,12 +195,16 @@ impl Overlay {
                 )
             };
             let mut h = window(WS_EX_NOREDIRECTIONBITMAP)?;
-            let dc = match Composition::new(r, h, dims.x as u32, dims.y as u32) {
+            let dc = match SetLayeredWindowAttributes(h, COLORREF(0), 255, LWA_ALPHA)
+                .map_err(Into::into)
+                .and_then(|_| Composition::new(r, h, dims.x as u32, dims.y as u32))
+            {
                 Ok(dc) => Some(dc),
                 Err(e) => {
                     eprintln!("Layered fallback: {e}");
                     DestroyWindow(h)?;
-                    h = window(WS_EX_LAYERED)?;
+                    // UpdateLayeredWindow needs a fresh HWND after setting global alpha.
+                    h = window(WINDOW_EX_STYLE::default())?;
                     None
                 }
             };
@@ -201,7 +213,7 @@ impl Overlay {
                 dpi,
                 h,
                 dims,
-                low: screen.low,
+                low: vec2(screen.low.x, screen.high.y - dims.y),
                 visible: false,
                 dc,
             })
@@ -319,4 +331,47 @@ impl Overlay {
             Ok(())
         }
     }
+}
+
+// Ask USER32 from another input queue. Calling glass_proc directly or testing
+// from the owner thread would let HTTRANSPARENT mask the original regression.
+#[test]
+fn cross_thread_hit_through_rendered_glass() -> Result<()> {
+    use crate::{application::class, character::Character};
+    unsafe {
+        class(w!("DoxieGlass"), Some(glass_proc))?;
+        let mut renderer = Renderer::new(&Character::biscuit())?;
+        let motion = Motion::default();
+        renderer.solve(motion, true);
+        let mut panel = Overlay::new(&renderer, monitors()[0])?;
+        let center = (panel.screen.low + panel.screen.high) * 0.5;
+        let point = POINT {
+            x: center.x as i32,
+            y: -center.y as i32,
+        };
+        let button = CreateWindowExW(
+            WS_EX_NOACTIVATE | WS_EX_TOPMOST | WS_EX_TOOLWINDOW,
+            w!("BUTTON"),
+            None,
+            WS_POPUP | WS_VISIBLE,
+            point.x - 16,
+            point.y - 16,
+            32,
+            32,
+            None,
+            None,
+            None,
+            None,
+        )?;
+        let shown = panel.show(&mut renderer, center, 15., motion, 1.);
+        let hit = std::thread::spawn(move || WindowFromPoint(point).0 as usize).join();
+        let mut rect = RECT::default();
+        let bounds = GetWindowRect(panel.h, &mut rect);
+        DestroyWindow(button)?;
+        shown?;
+        bounds?;
+        assert!(IsWindowVisible(panel.h).as_bool() && PtInRect(&rect, point).as_bool());
+        assert_eq!(hit.unwrap(), button.0 as usize);
+    }
+    Ok(())
 }

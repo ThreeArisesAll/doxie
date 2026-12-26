@@ -1,4 +1,4 @@
-use crate::{character::Character, cursor, settings::Settings, Result};
+use crate::{character::Character, settings::Settings, Result};
 use windows::{
     core::{w, HSTRING},
     Win32::{
@@ -15,7 +15,8 @@ impl Tray {
     }
     pub fn refresh(&self, s: &Settings) -> Result<()> {
         unsafe {
-            let icon = cursor::art("", None, 0., 1., if s.paused { 4 } else { 3 })?;
+            // Borrow the DPI-sized small icon from the host class.
+            let icon = HICON(GetClassLongPtrW(self.0, GCLP_HICONSM) as _);
             let mut data = NOTIFYICONDATAW {
                 cbSize: size_of::<NOTIFYICONDATAW>() as u32,
                 hWnd: self.0,
@@ -25,12 +26,16 @@ impl Tray {
                 hIcon: icon,
                 ..Default::default()
             };
-            for (a, v) in data.szTip.iter_mut().zip("Doxie".encode_utf16()) {
+            let tip = match (s.paused, s.language.as_str()) {
+                (true, "zh-Hans") => "Doxie (已暂停)",
+                (true, _) => "Doxie (Paused)",
+                _ => "Doxie",
+            };
+            for (a, v) in data.szTip.iter_mut().zip(tip.encode_utf16()) {
                 *a = v
             }
             let ok = Shell_NotifyIconW(NIM_MODIFY, &data).as_bool()
                 || Shell_NotifyIconW(NIM_ADD, &data).as_bool();
-            let _ = DestroyIcon(icon);
             if !ok {
                 return Err("tray unavailable".into());
             }

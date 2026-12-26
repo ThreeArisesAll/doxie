@@ -98,14 +98,30 @@ unsafe extern "system" fn proc(h: HWND, msg: u32, w: WPARAM, l: LPARAM) -> LRESU
     DefWindowProcW(h, msg, w, l)
 }
 pub unsafe fn class(name: windows::core::PCWSTR, callback: WNDPROC) -> Result<()> {
-    let wc = WNDCLASSW {
-        hInstance: GetModuleHandleW(None)?.into(),
+    let instance = GetModuleHandleW(None)?.into();
+    let id = windows::core::PCWSTR(101 as *const u16);
+    let wc = WNDCLASSEXW {
+        cbSize: size_of::<WNDCLASSEXW>() as u32,
+        hInstance: instance,
+        hIcon: LoadIconW(Some(instance), id)?,
+        // The registered class and its icons live for the process lifetime.
+        hIconSm: HICON(
+            LoadImageW(
+                Some(instance),
+                id,
+                IMAGE_ICON,
+                GetSystemMetrics(SM_CXSMICON),
+                GetSystemMetrics(SM_CYSMICON),
+                LR_DEFAULTCOLOR,
+            )?
+            .0,
+        ),
         lpszClassName: name,
         lpfnWndProc: callback,
         hCursor: LoadCursorW(None, IDC_ARROW)?,
         ..Default::default()
     };
-    if RegisterClassW(&wc) == 0 {
+    if RegisterClassExW(&wc) == 0 {
         return Err(windows::core::Error::from_thread().into());
     }
     Ok(())
@@ -335,6 +351,7 @@ pub fn run(system_only: bool, id: Option<&str>) -> Result<()> {
                 chase.size = size
             }
             let mask = cursor::buttons();
+            let mut raw_tap = false;
             CLICKS.with_borrow_mut(|q| {
                 if !raw {
                     for i in 0..2 {
@@ -345,7 +362,11 @@ pub fn run(system_only: bool, id: Option<&str>) -> Result<()> {
                 }
                 for left in q.drain(..) {
                     click = pos;
-                    chase.tap(left)
+                    chase.tap(left);
+                    if tracing && raw {
+                        raw_tap = true;
+                        eprintln!("RAWINPUT tap left={left}");
+                    }
                 }
             });
             pressed = mask;
@@ -393,6 +414,9 @@ pub fn run(system_only: bool, id: Option<&str>) -> Result<()> {
             r.solve(m, true);
             for p in &mut panels {
                 p.show(r, chase.center(), size, m, opacity)?
+            }
+            if raw_tap {
+                eprintln!("Presented {:?}", m.action());
             }
             let t = m.clock % 13.8;
             rate = if !chase.resting() {
