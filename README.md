@@ -138,3 +138,36 @@ build/NoteProbe --exercise
 ```bash
 defaults delete studio.biscuit.Doxie
 ```
+
+---
+
+## Windows 版（原生 Rust + Win32 + Direct3D 11 + DirectComposition）
+
+Windows 10 / 11 原生移植版本位于 [`Windows/`](Windows/)，完整复刻了原版 `Biscuit` 的 29° 斜俯视追逐物理、40 骨四足 IK、三渲二明暗与 16 方向白色贴纸轮廓，同时扩展了可插拔多角色双引擎底座（[`Characters/SCHEMA.md`](Characters/SCHEMA.md)），无需 Electron 或任何外部重型运行时（单可执行文件约 `1.11 MB`）。
+
+![Doxie Windows Direct3D 11 实时着色、三角网格、多视角、拍击特效与坐姿](Docs/Doxie-Windows.png)
+
+### Windows 核心特性
+
+- **双渲染后端 + 统一贴纸轮廓**：`mesh3d`（直接加载上游 `Resources/Doxie.mesh` 与 `Doxie.json`，并原生支持 28 骨 `biped_chibi` 3D 动漫骨架）与 `anime2d`（高清 2.5D 多视角透明图集）共用 `Windows/shaders/coat.hlsl` 的白色贴纸外描边与 5 射线拍击特效。
+- **DirectComposition 透明穿透多屏叠层**：Per-Monitor V2 DPI 感知，仅绘制角色局部区域，支持文本/拖拽/托盘打开自动淡出、锁屏/休眠/全屏游戏自动让位，静置自适应降帧至 6–8 fps（低占用）。
+- **崩溃安全的光标恢复机制**：使用非侵入 `RAWINPUT` 监听点击，无需安装全局低级鼠标钩子；启用自定义光标道具时自动拉起轻量看门狗进程（`--cursor-guard <pid> --handshake`），即使主进程异常退出或被强杀也会自动调用 `SPI_SETCURSORS` 还原系统原生指针；同时提供零修改指针的 `--public-system-only` 模式与紧急恢复命令 `--restore-cursors`。
+- **完整中英文托盘菜单与内置 `--studio` 检查器**：默认英文并支持实时切换简体中文，配置保存在 `%APPDATA%\Doxie\settings.json`，支持热加载 `Characters/*/character.json` 扩展角色包。
+
+### Windows 编译与打包
+
+需要 Rust 工具链（`x86_64-pc-windows-msvc`）与 Visual Studio Build Tools：
+
+```powershell
+# 运行全部 15 项单元测试（含上游物理、骨骼、多屏投影、音频与 D3D11 离屏渲染回归）
+cargo test --manifest-path Windows/Cargo.toml
+
+# 构建 Release 便携包与 SHA-256 校验文件（输出至 Windows/build/windows/）
+pwsh -File Windows/build.ps1
+
+# 启动 3D / 动漫角色检查器
+Windows\build\windows\Doxie\doxie.exe --studio
+
+# 仅保留系统指针的安全跟随模式
+Windows\build\windows\Doxie\doxie.exe --public-system-only
+```
