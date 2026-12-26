@@ -12,6 +12,7 @@ enum Gait: String, CaseIterable {
 enum ChaseCue: Equatable {
     case tap(left: Bool)
     case bark
+    case crash
 }
 
 private struct Sprint {
@@ -89,9 +90,10 @@ struct Motion {
     var tapTime: Float = 1
     var paw: Float = 1
     var yaw: Float = 0
+    var crash: Float = 0
     var origin = V2.zero
     var target = V2(1.96, 0)
-    var moving: Bool { travel > 0.012 || abs(bend) > 0.035 }
+    var moving: Bool { travel > 0.012 || abs(bend) > 0.035 || crash > 0 }
     var action: Action {
         if tapTime < 0.32 { return paw > 0 ? .tapL : .tapR }
         if sit > 0.35 { return .sit }
@@ -116,7 +118,16 @@ final class Chase {
     private var sprint = Sprint()
     var size: Float = 21
     var pace: Float = 1
+    var responseScale: Float = 1
+    var sprintScale: Float = 1
+    var sitDelay: Float = 0.68
+    var crashEasterEgg = false
     var stages: [Stage] = []
+    private var elapsedTime: Double = 0
+    private var crashCool: Float = 0
+    private var clickHistory: [Double] = []
+    private var reversalHistory: [Double] = []
+    private var lastFastDir = V2.zero
     private(set) var pose = Motion()
     private(set) var mouseSpeed: Float = 0
     private(set) var restTime: Float = 0
@@ -158,6 +169,10 @@ final class Chase {
         energy = 0
         queuedPaw = 0
         sprint = Sprint()
+        crashCool = 0
+        clickHistory.removeAll()
+        reversalHistory.removeAll()
+        lastFastDir = .zero
         pose = Motion()
         let stage = stages.first(where: { $0.contains(cursor) })
         let side: Float = (stage?.high.x ?? 100000) - cursor.x < size * 4.9 ? 1 : -1
@@ -175,7 +190,29 @@ final class Chase {
         hasStepped = false
     }
 
+    private func recordExtreme(click: Bool) {
+        guard crashEasterEgg, crashCool <= 0 else { return }
+        let window = click ? 1.2 : 1.1
+        let limit = click ? 8 : 6
+        if click {
+            clickHistory = clickHistory.filter { elapsedTime - $0 <= window }
+            clickHistory.append(elapsedTime)
+            if clickHistory.count >= limit {
+                crashCool = 6
+                onCue?(.crash)
+            }
+        } else {
+            reversalHistory = reversalHistory.filter { elapsedTime - $0 <= window }
+            reversalHistory.append(elapsedTime)
+            if reversalHistory.count >= limit {
+                crashCool = 6
+                onCue?(.crash)
+            }
+        }
+    }
+
     func tap(left: Bool) {
+        recordExtreme(click: true)
         let sign: Float = left ? 1 : -1
         if pose.tapTime < 0.167 {
             queuedPaw = sign
@@ -201,6 +238,15 @@ final class Chase {
         let input = (cursor - from) / dt
         previous = cursor
         let length = simd_length(input)
+        elapsedTime += Double(dt)
+        if length > 1400 {
+            let d = input / length
+            if simd_dot(d, lastFastDir) < -0.8 { recordExtreme(click: false) }
+            lastFastDir = d
+        }
+        crashCool = max(0, crashCool - dt)
+        let ct = 6 - crashCool
+        pose.crash = crashCool > 0 ? smooth(0, 0.14, ct) * smooth(2.4, 1.95, ct) : 0
         let active = length > 3.5 && simd_distance_squared(from, cursor) > 0.0005
         mouseRest = active ? 0 : mouseRest + dt
         let mag = min(length, 4500)
@@ -302,14 +348,15 @@ final class Chase {
         let screenGap = simd_length(error)
         let ahead = simd_dot(filteredMouse, project(forward)) / max(simd_length(project(forward)), 0.01)
         let carry = max(0, ahead) * 0.46 * smooth(0.1, 7, screenGap)
-        let gain = pace * (13.8 + 4.1 * smooth(40, 410, screenGap))
-        let speedLimit = pace * (690 + screenGap * 6.0)
+        let effPace = pace * mix(responseScale, sprintScale, pose.run)
+        let gain = effPace * (13.8 + 4.1 * smooth(40, 410, screenGap))
+        let speedLimit = effPace * (690 + screenGap * 6.0)
         let steering = mix(1, 0.34, smooth(0.55, 2.7, demand))
         let desiredSpeed = min(speedLimit, screenGap * gain + carry) * steering
         var desired = delta * (desiredSpeed / max(0.06, screenGap))
         if gap < 0.17 && mouseRest > 0.08 { desired = .zero }
         let accel: Float = desiredSpeed < dogSpeed ? 29 : 19
-        let maxAccel = pace * (13400 + screenGap * 173)
+        let maxAccel = effPace * (13400 + screenGap * 173)
         var impulse = (desired - velocity) * damp(accel, dt)
         impulse *= min(1, maxAccel * dt / max(0.001, simd_length(impulse)))
         acceleration = mix(acceleration, impulse / dt, damp(19, dt))
@@ -363,7 +410,7 @@ final class Chase {
         } else {
             restTime = 0
         }
-        if restTime > 0.68 { sitProgress = min(1, sitProgress + dt / 0.47) }
+        if restTime > sitDelay { sitProgress = min(1, sitProgress + dt / 0.47) }
         if mouseRest < 0.07 || realSpeed > 8 || pauseAge < 0.24 { sitProgress = max(0, sitProgress - dt / 0.20) }
         pose.sit = smooth(0, 1, sitProgress)
         energy = mix(energy, max(0.10, pose.travel * 0.76), damp(2.4, dt))

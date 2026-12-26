@@ -9,6 +9,8 @@ final class Companion: NSObject, NSApplicationDelegate {
     let renderer: Renderer
     let skeleton: Skeleton
     private let sounds: SoundEffects
+    let characters: [CharacterPack]
+    private(set) var activeCharacter: CharacterPack
     let trace: Trace?
     private(set) var ui: Controls!
     private var screens = [NSScreen]()
@@ -36,6 +38,9 @@ final class Companion: NSObject, NSApplicationDelegate {
         renderer = try Renderer(model)
         skeleton = Skeleton(model)
         sounds = SoundEffects(resource)
+        characters = CharacterPack.discover(near: resource)
+        let saved = UserDefaults.standard.string(forKey: "characterId") ?? "biscuit"
+        activeCharacter = CharacterPack.resolve(characters, saved: saved)
         trace = Trace(tracePath)
         super.init()
     }
@@ -45,12 +50,20 @@ final class Companion: NSObject, NSApplicationDelegate {
     }
     func applicationDidFinishLaunching(_ notification: Notification) {
         ui = Controls()
+        ui.setCharacters(characters, selected: activeCharacter.id)
         chase.onCue = { [weak self] cue in
             guard let self, self.running, !self.ui.opened else { return }
             self.sounds.play(cue)
         }
         ui.change = { [weak self] in self?.configure() }
         ui.switchCursor = { [weak self] in self?.sync() }
+        ui.onSelectCharacter = { [weak self] id in
+            guard let self else { return }
+            UserDefaults.standard.set(id, forKey: "characterId")
+            self.activeCharacter = CharacterPack.resolve(self.characters, saved: id)
+            self.applyCharacter()
+            self.configure()
+        }
         ui.onMenu = { [weak self] open in
             guard let self else { return }
             if open {
@@ -61,14 +74,36 @@ final class Companion: NSObject, NSApplicationDelegate {
             }
         }
         cursor.start()
+        applyCharacter()
         configure()
         observe()
         refreshScreens()
         sync()
     }
 
+    private func applyCharacter() {
+        let pack = activeCharacter.id == "biscuit" ? nil : activeCharacter
+        do {
+            try renderer.setCharacter(pack)
+        } catch {
+            NSLog("Doxie: %@", String(describing: error))
+            try? renderer.setCharacter(nil)
+        }
+        sounds.loadCharacter(pack)
+        if let pack, let rel = pack.cursor_prop.icon {
+            cursor.setPropIcon(NSImage(contentsOf: pack.root.appendingPathComponent(rel)))
+        } else {
+            cursor.setPropIcon(nil)
+        }
+        let perf = activeCharacter.perf
+        chase.responseScale = perf.response_scale
+        chase.sprintScale = perf.sprint_scale
+        chase.sitDelay = perf.sit_delay
+        chase.crashEasterEgg = activeCharacter.supportsCrash
+    }
+
     private func configure() {
-        chase.size = Options.dog.value
+        chase.size = Options.dog.value * activeCharacter.scale
         chase.pace = Options.speed.value
         cursor.size(CGFloat(Options.ball.value))
         skeleton.reset()
