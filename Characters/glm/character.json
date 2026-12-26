@@ -1,0 +1,151 @@
+{
+  "schema_version": 1,
+  "id": "glm",
+  "group": "llm",
+  "group_label": {
+    "en": "AI Models",
+    "zh": "大模型系列"
+  },
+  "group_order": 20,
+  "order": 9,
+  "name": {
+    "en": "GLM",
+    "zh": "智谱 GLM · 阔耳狐"
+  },
+  "subtitle": {
+    "en": "Fennec Blade Hunter",
+    "zh": "阔耳狐弯刀猎手"
+  },
+  "kind": "anime2d",
+  "scale": 1.0,
+  "ground_anchor_y": 0.9,
+  "cursor_prop": {
+    "kind": "custom",
+    "icon": "cursor_prop.png",
+    "label": {
+      "en": "Gold-Trimmed Saber",
+      "zh": "黑金弯刀"
+    }
+  },
+  "sounds": {
+    "tap_left": "sounds/tap_left.wav",
+    "tap_right": "sounds/tap_right.wav",
+    "sprint": "sounds/sprint.wav",
+    "sprint_alt": "sounds/sprint_alt.wav",
+    "crash": "sounds/crash.wav"
+  },
+  "performance": {
+    "response_scale": 1.16,
+    "sprint_scale": 1.3,
+    "bounce_amp": 0.008,
+    "brake_tilt": 0.07,
+    "run_lean": 0.12,
+    "tap_squash": 0.05,
+    "sit_delay": 0.65,
+    "accent_color": [
+      0.737,
+      0.569,
+      0.29
+    ],
+    "accent_style": "arc"
+  },
+  "anime2d": {
+    "atlas": "atlas.png",
+    "tile_width": 512,
+    "tile_height": 512,
+    "cols": 4,
+    "rows": 3,
+    "facing_default": "right",
+    "outline_width_scale": 1.0,
+    "states": {
+      "idle": {
+        "frames": [
+          0
+        ],
+        "fps": 4,
+        "loop": true
+      },
+      "walk": {
+        "frames": [
+          1,
+          2
+        ],
+        "fps": 7,
+        "loop": true
+      },
+      "trot": {
+        "frames": [
+          1,
+          2
+        ],
+        "fps": 10,
+        "loop": true
+      },
+      "run": {
+        "frames": [
+          3,
+          4
+        ],
+        "fps": 14,
+        "loop": true
+      },
+      "back_walk": {
+        "frames": [
+          5,
+          6
+        ],
+        "fps": 10,
+        "loop": true
+      },
+      "brake": {
+        "frames": [
+          7
+        ],
+        "fps": 6,
+        "loop": false
+      },
+      "sit": {
+        "frames": [
+          8
+        ],
+        "fps": 4,
+        "loop": true
+      },
+      "tap_l": {
+        "frames": [
+          9
+        ],
+        "fps": 12,
+        "loop": false
+      },
+      "tap_r": {
+        "frames": [
+          10
+        ],
+        "fps": 12,
+        "loop": false
+      },
+      "crash": {
+        "frames": [
+          11
+        ],
+        "fps": 6,
+        "loop": true
+      }
+    },
+    "frame_meta": {
+      "9": {
+        "contact_uv": [
+          0.43,
+          0.557
+        ]
+      },
+      "10": {
+        "contact_uv": [
+          0.835,
+          0.365
+        ]
+      }
+    }
+  }
+}

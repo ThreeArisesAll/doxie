@@ -21,6 +21,14 @@ cp Info.plist "$app/Contents"
 cp Resources/{Coat.metal,Doxie.json,Doxie.mesh,Doxie.icns} "$app/Contents/Resources/"
 mkdir "$app/Contents/Resources/Sounds"
 cp Resources/Sounds/{PawLeft,PawRight,Woof,WoofLight}.wav "$app/Contents/Resources/Sounds/"
+if [[ -d Characters ]]; then
+    mkdir -p "$app/Contents/Resources/Characters"
+    for dir in Characters/*/; do
+        if [[ -f "${dir}character.json" ]]; then
+            cp -R "${dir%/}" "$app/Contents/Resources/Characters/"
+        fi
+    done
+fi
 plutil -lint "$app/Contents/Info.plist"
 codesign --force --sign "${SIGN_IDENTITY:--}" --options runtime --timestamp=none "$app"
 codesign --verify --deep --strict "$app"

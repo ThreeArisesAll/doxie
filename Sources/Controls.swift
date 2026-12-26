@@ -67,13 +67,32 @@ final class Controls: NSObject, NSMenuDelegate {
     private let login = NSMenuItem()
     private let languageItem = NSMenuItem()
     private let languages = NSMenu()
+    private let characterItem = NSMenuItem()
+    private let characterMenu = NSMenu()
+    private var characterPacks = [CharacterPack]()
+    private var selectedCharacterId = "biscuit"
     private let quit = NSMenuItem()
     private var groups = [NSMenuItem]()
     private let note = NSMenuItem()
     var change: (() -> Void)?
     var switchCursor: (() -> Void)?
+    var onSelectCharacter: ((String) -> Void)?
     var onMenu: ((Bool) -> Void)?
     private(set) var opened = false
+
+    func setCharacters(_ packs: [CharacterPack], selected: String) {
+        characterPacks = packs
+        selectedCharacterId = selected
+        if packs.count > 1 && characterItem.menu == nil {
+            characterMenu.autoenablesItems = false
+            characterItem.submenu = characterMenu
+            let idx = min(3, menu.items.count)
+            menu.insertItem(characterItem, at: idx)
+        } else if packs.count <= 1 && characterItem.menu != nil {
+            menu.removeItem(characterItem)
+        }
+        refresh()
+    }
 
     override init() {
         super.init()
@@ -187,6 +206,24 @@ final class Controls: NSObject, NSMenuDelegate {
             : text("Enable Doxie", "启用动态光标")
         note.title = text("Using the system pointer", "当前保留系统指针")
         status.button?.alphaValue = Options.enabled ? 1 : 0.52
+        if characterPacks.count > 1 {
+            characterItem.title = text("Character", "角色")
+            characterMenu.title = characterItem.title
+            characterMenu.removeAllItems()
+            var lastGroup = ""
+            for pack in characterPacks {
+                if !lastGroup.isEmpty && lastGroup != pack.group {
+                    characterMenu.addItem(.separator())
+                }
+                lastGroup = pack.group
+                let title = pack.name.text(chinese: language == .chinese)
+                let item = NSMenuItem(title: title, action: #selector(pickCharacter(_:)), keyEquivalent: "")
+                item.target = self
+                item.representedObject = pack.id
+                item.state = pack.id == selectedCharacterId ? .on : .off
+                characterMenu.addItem(item)
+            }
+        }
         for (choice, group) in zip(Options.choices, groups) {
             guard let list = group.submenu else { continue }
             group.title = text(choice.label.english, choice.label.chinese)
@@ -267,6 +304,12 @@ final class Controls: NSObject, NSMenuDelegate {
             alert.runModal()
         }
         refresh()
+    }
+    @objc private func pickCharacter(_ item: NSMenuItem) {
+        guard let id = item.representedObject as? String else { return }
+        selectedCharacterId = id
+        refresh()
+        onSelectCharacter?(id)
     }
     @objc private func exitApp() { NSApp.terminate(nil) }
 }

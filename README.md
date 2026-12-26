@@ -176,3 +176,25 @@ Windows\build\windows\Doxie\doxie.exe --studio
 # 仅保留系统指针的安全跟随模式
 Windows\build\windows\Doxie\doxie.exe --public-system-only
 ```
+
+### 动漫角色扩展包（打工猫 + 大模型 9 位全员 · Windows & macOS 双端 2.5D 专属动作版）
+
+在原版 3D 黑棕腊肠犬 `Biscuit` 之外，[`Characters/`](Characters/) 提供 **10 位原创 2.8 头身 2.5D 动漫角色**（共 11 位可选角色），**Windows（Direct3D 11）与 macOS（Metal）双端原生热切换**。每位角色均拥有量身定制的 12 帧专属动作、差异化物理节奏参数（`performance`）、前景精准落点点击特效（`contact_uv` + 8 种矢量原语）、**独立专属指针道具**与 **50 条物理材质拟音 WAV**，并在高速狂甩或连续猛点鼠标时触发各自专属「过载宕机」喜剧彩蛋：
+
+![Doxie 11 位全角色实机渲染阵容](Docs/Anime-Roster.png)
+
+| 系列分组 | 角色 | 角色目录 | 专属指针道具 | 专属点击特效与标志动作 |
+| :--- | :--- | :--- | :--- | :--- |
+| **原版** | Biscuit（黑棕腊肠犬 · 3D） | 内置 `Resources/` | 网球 | 经典 5 射线 · 40 骨四足追球 |
+| **打工猫** | 打工猫 · 极丧侠（S1 动漫版） | `Characters/workercat/` | 蓝绳空白工牌 | 深蓝 5 射线 · 死鱼眼跑酷 / 超低滑铲 / 砸桌 |
+| **大模型系列** | 大肥鱼（DeepSeek） | `Characters/dafeiyu/` | 竹叶三角饭团 | 冰青扁水环 · 水滑 / 尾鳍水刹 / 鲸尾拍水 |
+| **大模型系列** | 豆姐（Doubao） | `Characters/doubao/` | 红蒸笼热白包子 | 绛红射线 · 宽袖兜刹 / 捧吹热包子 / 马步掌击 |
+| **大模型系列** | Claude / Fable | `Characters/claude/` | 橙结青玉葫芦 | 橙金刀弧 · 顶鞘截击 / 居合拔刀 / 空葫芦冒烟 |
+| **大模型系列** | 千问（Qwen） | `Characters/qwen/` | 展开金边深蓝铁扇 | 金色三扇弧 · 开扇兜风刹 / 开合扇击 / 卡扇 |
+| **大模型系列** | GPT（白龙娘） | `Characters/gpt/` | 金色六角护盾 | 暖金六角盾 · 龙翼滑翔 / 叠盾 / 金盾自困 |
+| **大模型系列** | Gemini（星猫娘） | `Characters/gemini/` | 紫芯碳晶凹边四角镖 | 蓝紫四尖碎星 · 猫扑低跳 / 响指召星 / 掷镖 |
+| **大模型系列** | Grok（夜蝠） | `Characters/grok/` | 暗红西洋细剑圆护手 | 暗红直刺光锋 · 击剑步 / 纸鸢佯攻 / 细剑直刺 |
+| **大模型系列** | Kimi（望月玉兔） | `Characters/kimi/` | 月牙棱镜卷扣 | 靛青月弧 · 分节竹简长卷冲刺 / 抽卷 / 缠茧弹耳 |
+| **大模型系列** | 智谱 GLM（阔耳狐） | `Characters/glm/` | 黑鞘金纹弯刀 | 暗金刀弧 · 低掠狐步 / 推鞘露刃 / 落眼罩打盹 |
+
+- 2.5D 动漫切片打包、物理拟音合成与校验链路见 [`Tools/anime_pipeline/README.md`](Tools/anime_pipeline/README.md)。

@@ -107,12 +107,20 @@ enum Pointer: Int, CaseIterable {
         c.restoreGState()
     }
 
-    func artwork(_ diameter: CGFloat) -> NSImage {
+    func artwork(_ diameter: CGFloat, icon: NSImage? = nil) -> NSImage {
         let image = NSImage(size: size, flipped: false) { r in
             guard let c = NSGraphicsContext.current?.cgContext else { return false }
             c.saveGState()
             c.setShouldAntialias(true)
             c.translateBy(x: r.midX, y: r.midY)
+            func paintProp(_ radius: CGFloat) {
+                if let icon, let cg = icon.cgImage(forProposedRect: nil, context: nil, hints: nil) {
+                    let s = radius * 2.15
+                    c.draw(cg, in: CGRect(x: -s / 2, y: -s / 2, width: s, height: s))
+                } else {
+                    Pointer.paintBall(radius: radius, in: c)
+                }
+            }
             if self == .text || self == .vertical {
                 if self == .vertical { c.rotate(by: .pi / 2) }
                 for (weight, col) in [(CGFloat(2.8), 0xffffff), (1.24, 0x171521)] {
@@ -127,7 +135,7 @@ enum Pointer: Int, CaseIterable {
                     }
                     c.strokePath()
                 }
-                Pointer.paintBall(radius: min(4.1, diameter * 0.304), in: c)
+                paintProp(min(4.4, diameter * 0.32))
             } else {
                 if self == .link {
                     c.saveGState()
@@ -149,7 +157,7 @@ enum Pointer: Int, CaseIterable {
                     }
                     c.restoreGState()
                 }
-                Pointer.paintBall(radius: diameter / 2, in: c)
+                paintProp(diameter / 2)
             }
             c.restoreGState()
             return true
@@ -221,9 +229,14 @@ final class BallCursor {
     private(set) var lastKind: Pointer?
     private(set) var switches = 0
     private(set) var diameter: CGFloat = 13
+    private var propIcon: NSImage?
     func start() {
         current = NSCursor.currentSystem.map(PointerShape.init)
         supported = CursorBridge.visible != nil && CursorBridge.enable()
+        size(diameter)
+    }
+    func setPropIcon(_ icon: NSImage?) {
+        propIcon = icon
         size(diameter)
     }
     func refresh(_ list: [NSScreen]) {
@@ -234,7 +247,7 @@ final class BallCursor {
     }
     func size(_ value: CGFloat) {
         diameter = value
-        cache = Dictionary(uniqueKeysWithValues: Pointer.allCases.map { ($0, $0.artwork(value)) })
+        cache = Dictionary(uniqueKeysWithValues: Pointer.allCases.map { ($0, $0.artwork(value, icon: propIcon)) })
         previous = CGPoint(x: -99999, y: -99999)
     }
     func sample(_ now: Double, force: Bool) {

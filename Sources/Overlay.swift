@@ -157,16 +157,19 @@ final class Overlay {
         }
         let scale = Float(screen.backingScaleFactor)
         var camera = tile.camera
-        let sinceContact = motion.tapTime - Motion.pawContact
-        if sinceContact >= 0 && sinceContact < 0.136 {
-            let paw = motion.paw > 0 ? "Paw.L" : "Paw.R"
-            let idx = renderer.model.ids[paw]!
-            let toe = bones[idx].point(V3(1.187, 0.296 * motion.paw, 0.032))
-            let dims = layer.drawableSize
-            let pixel = camera.pixel(toe, width: Int(dims.width), height: Int(dims.height))
-            camera.accent = V4(pixel.x, pixel.y, size * scale * 0.78, sinceContact / 0.136)
+        if renderer.activePack == nil {
+            let sinceContact = motion.tapTime - Motion.pawContact
+            if sinceContact >= 0 && sinceContact < 0.136 {
+                let paw = motion.paw > 0 ? "Paw.L" : "Paw.R"
+                let idx = renderer.model.ids[paw]!
+                let toe = bones[idx].point(V3(1.187, 0.296 * motion.paw, 0.032))
+                let dims = layer.drawableSize
+                let pixel = camera.pixel(toe, width: Int(dims.width), height: Int(dims.height))
+                camera.accent = V4(pixel.x, pixel.y, size * scale * 0.78, sinceContact / 0.136)
+            }
         }
-        let ok = try renderer.display(layer, bones, camera, line: max(1.46, size * 0.118) * scale, stats: stats)
+        let ok = try renderer.display(
+            layer, bones, camera, line: max(1.46, size * 0.118) * scale, motion: motion, stats: stats)
         if ok && !panel.isVisible { panel.orderFrontRegardless() }
         return ok
     }

@@ -1,0 +1,163 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>fxmqs · Doxie Windows 双引擎 21 角色总审图暗房</title>
+<style>
+:root {
+  --bg: #141416;
+  --panel: #1C1C1F;
+  --border: #2C2C32;
+  --text: #F4F4F5;
+  --muted: #A1A1AA;
+  --ok: #34D399;
+  --accent: #EAB308;
+}
+* { box-sizing: border-box; }
+body {
+  margin: 0;
+  background: var(--bg);
+  color: var(--text);
+  font-family: "Segoe UI", "Microsoft YaHei", system-ui, sans-serif;
+  line-height: 1.5;
+}
+header {
+  padding: 24px 32px 16px;
+  border-bottom: 1px solid var(--border);
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  align-items: baseline;
+  gap: 12px;
+}
+h1 { margin: 0; font-size: 22px; font-weight: 700; }
+.sub { color: var(--muted); font-size: 14px; }
+nav {
+  display: flex;
+  gap: 8px;
+  padding: 12px 32px;
+  border-bottom: 1px solid var(--border);
+  flex-wrap: wrap;
+}
+nav a {
+  color: var(--text);
+  text-decoration: none;
+  background: var(--panel);
+  border: 1px solid var(--border);
+  padding: 6px 12px;
+  border-radius: 6px;
+  font-size: 13px;
+}
+nav a:hover { border-color: var(--accent); }
+main { max-width: 1480px; margin: 0 auto; padding: 24px 32px 64px; display: grid; gap: 28px; }
+section {
+  background: var(--panel);
+  border: 1px solid var(--border);
+  border-radius: 10px;
+  padding: 20px;
+  min-width: 0;
+}
+h2 { margin: 0 0 8px; font-size: 17px; }
+.desc { margin: 0 0 16px; color: var(--muted); font-size: 13px; }
+.media {
+  width: 100%;
+  height: auto;
+  display: block;
+  border-radius: 6px;
+  border: 1px solid var(--border);
+  background: #101012;
+}
+.grid2 { display: grid; grid-template-columns: repeat(auto-fit, minmax(360px, 1fr)); gap: 16px; }
+.table-wrap { overflow-x: auto; }
+table { width: 100%; border-collapse: collapse; font-size: 13px; }
+th, td { padding: 8px 10px; border-bottom: 1px solid var(--border); text-align: left; }
+th { color: var(--muted); font-weight: 600; }
+.num { text-align: right; font-variant-numeric: tabular-nums; }
+th.num { text-align: right; }
+.ok { color: var(--ok); font-weight: 600; }
+code { font-family: Consolas, "Cascadia Mono", monospace; font-size: 12px; }
+.metrics {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(180px, 1fr));
+  gap: 12px;
+}
+.kpi {
+  background: #141416;
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  padding: 12px 14px;
+}
+.kpi .val { font-size: 22px; font-weight: 700; font-variant-numeric: tabular-nums; }
+.kpi .lbl { font-size: 12px; color: var(--muted); }
+</style>
+</head>
+<body>
+<header>
+  <div>
+    <h1>Doxie Windows 双引擎 × 42 动漫全明星 · 21 角色总审图暗房</h1>
+    <div class="sub">个人 IP：fxmqs · 基线：origin/main (d65a35f) · 引擎：Rust + Win32 + Direct3D 11 + DirectComposition</div>
+  </div>
+  <div class="sub">PR #1 Windows 原生底座 · PR #2 42 动漫全明星角色包</div>
+</header>
+<nav>
+  <a href="#d3d11">1. D3D11 实机 21 角色合集</a>
+  <a href="#biscuit">2. 原版小狗 Windows 实机对照</a>
+  <a href="#anime2d">3. NB3 2.5D 动漫与光标图标</a>
+  <a href="#anime3d">4. Blender 5.2 3D 动漫与拓扑</a>
+  <a href="review_all_characters.html">打开 2.5D 逐帧动态交互审图台 →</a>
+</nav>
+<main>
+  <div class="metrics">
+    <div class="kpi"><div class="val">21</div><div class="lbl">D3D11 实机角色（1 原版 + 10 2.5D + 10 3D）</div></div>
+    <div class="kpi"><div class="val">1.11 MB</div><div class="lbl">Release 单体原生 doxie.exe</div></div>
+    <div class="kpi"><div class="val">15 / 15</div><div class="lbl">Rust 单元测试 + D3D11 离屏测试</div></div>
+    <div class="kpi"><div class="val">120 / 120</div><div class="lbl">NB3 透明帧（全员 y=461 接地）</div></div>
+    <div class="kpi"><div class="val">10 / 10</div><div class="lbl">Blender 5.2 28 骨 3D 模型 QA</div></div>
+  </div>
+
+  <section id="d3d11">
+    <h2>1. Direct3D 11 实机统一渲染 · 全 21 位角色合集</h2>
+    <p class="desc">由 Windows Release 版 doxie.exe --render-proof 实机输出，2.5D 精灵与 3D 骨骼共用同一套 coat.hlsl 白色贴纸描边与击打特效后处理通道。</p>
+    <img class="media" src="../../Docs/Anime-Roster.png" alt="21 位角色 D3D11 实机渲染合集">
+  </section>
+
+  <section id="biscuit">
+    <h2>2. PR #1 基线 · 原版黑棕腊肠犬 Biscuit (Windows D3D11)</h2>
+    <p class="desc">直接加载上游 Resources/Doxie.mesh 与 Doxie.json，1:1 复刻三渲二色阶、线框、多视角、5 射线拍爪特效与静置坐姿。</p>
+    <img class="media" src="../../Docs/Doxie-Windows.png" alt="Biscuit Windows D3D11 渲染验证">
+  </section>
+
+  <section id="anime2d">
+    <h2>3. NB3 2.5D 动漫角色质检与 54px / 32px 光标道具可读性</h2>
+    <p class="desc">全员严格 2.8 头身日系动漫（0 写实真人、0 文字、0 Logo），支持逐帧动态交互检查请点击顶部「打开 2.5D 逐帧动态交互审图台」。</p>
+    <div class="grid2">
+      <div>
+        <img class="media" src="icons.png" alt="6 枚光标道具 128px / 54px / 32px 可读性检查">
+      </div>
+      <div class="table-wrap">
+        <table>
+          <thead><tr><th>角色 ID</th><th class="num">透明帧</th><th class="num">最小不透明占比</th><th class="num">水平居中偏差</th><th class="num">接地锚点</th><th>状态</th></tr></thead>
+          <tbody><tr><td><code>workercat</code></td><td class='num'>12/12</td><td class='num'>14.5%</td><td class='num'>0.48 px</td><td class='num'>y=461</td><td class='ok'>PASS</td></tr><tr><td><code>dafeiyu</code></td><td class='num'>12/12</td><td class='num'>16.0%</td><td class='num'>0.46 px</td><td class='num'>y=461</td><td class='ok'>PASS</td></tr><tr><td><code>doubao</code></td><td class='num'>12/12</td><td class='num'>13.4%</td><td class='num'>0.48 px</td><td class='num'>y=461</td><td class='ok'>PASS</td></tr><tr><td><code>claude</code></td><td class='num'>12/12</td><td class='num'>18.5%</td><td class='num'>0.46 px</td><td class='num'>y=461</td><td class='ok'>PASS</td></tr><tr><td><code>qwen</code></td><td class='num'>12/12</td><td class='num'>13.4%</td><td class='num'>0.46 px</td><td class='num'>y=461</td><td class='ok'>PASS</td></tr><tr><td><code>gpt</code></td><td class='num'>12/12</td><td class='num'>16.0%</td><td class='num'>0.38 px</td><td class='num'>y=461</td><td class='ok'>PASS</td></tr><tr><td><code>gemini</code></td><td class='num'>12/12</td><td class='num'>16.6%</td><td class='num'>0.49 px</td><td class='num'>y=461</td><td class='ok'>PASS</td></tr><tr><td><code>grok</code></td><td class='num'>12/12</td><td class='num'>16.1%</td><td class='num'>0.47 px</td><td class='num'>y=461</td><td class='ok'>PASS</td></tr><tr><td><code>kimi</code></td><td class='num'>12/12</td><td class='num'>16.2%</td><td class='num'>0.41 px</td><td class='num'>y=461</td><td class='ok'>PASS</td></tr><tr><td><code>glm</code></td><td class='num'>12/12</td><td class='num'>15.8%</td><td class='num'>0.49 px</td><td class='num'>y=461</td><td class='ok'>PASS</td></tr></tbody>
+        </table>
+      </div>
+    </div>
+  </section>
+
+  <section id="anime3d">
+    <h2>4. Blender 5.2 28 骨 3D 动漫 Q 版模型与拓扑 QA</h2>
+    <p class="desc">全部 10 位角色严格遵循 Characters/SCHEMA.md 28 骨 biped_chibi 骨架，接地 Z=0.0，零浮件零穿模，SHA-256 确定性复现。</p>
+    <div class="grid2">
+      <img class="media" src="../../Art/anime_3d/qa_3d_roster_sheet.png" alt="10 位 3D 动漫 Q 版多视角审图">
+      <img class="media" src="../../Art/anime_3d/qa_3d_topology.png" alt="10 位 3D 动漫 Q 版拓扑与线框">
+    </div>
+    <div class="table-wrap" style="margin-top:16px;">
+      <table>
+        <thead><tr><th>3D 模型 ID</th><th class="num">顶点数</th><th class="num">三角面数</th><th>Blender QA</th></tr></thead>
+        <tbody><tr><td><code>workercat_3d</code></td><td class='num'>10,348</td><td class='num'>17,408</td><td class='ok'>PASS</td></tr><tr><td><code>dafeiyu_3d</code></td><td class='num'>9,117</td><td class='num'>16,092</td><td class='ok'>PASS</td></tr><tr><td><code>doubao_3d</code></td><td class='num'>6,555</td><td class='num'>11,728</td><td class='ok'>PASS</td></tr><tr><td><code>claude_3d</code></td><td class='num'>8,336</td><td class='num'>15,060</td><td class='ok'>PASS</td></tr><tr><td><code>qwen_3d</code></td><td class='num'>7,746</td><td class='num'>13,628</td><td class='ok'>PASS</td></tr><tr><td><code>gpt_3d</code></td><td class='num'>8,405</td><td class='num'>14,936</td><td class='ok'>PASS</td></tr><tr><td><code>gemini_3d</code></td><td class='num'>8,002</td><td class='num'>14,604</td><td class='ok'>PASS</td></tr><tr><td><code>grok_3d</code></td><td class='num'>8,441</td><td class='num'>15,168</td><td class='ok'>PASS</td></tr><tr><td><code>kimi_3d</code></td><td class='num'>8,101</td><td class='num'>14,606</td><td class='ok'>PASS</td></tr><tr><td><code>glm_3d</code></td><td class='num'>8,114</td><td class='num'>14,912</td><td class='ok'>PASS</td></tr></tbody>
+      </table>
+    </div>
+  </section>
+</main>
+</body>
+</html>

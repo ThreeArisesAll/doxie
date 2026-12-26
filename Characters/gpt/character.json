@@ -1,0 +1,151 @@
+{
+  "schema_version": 1,
+  "id": "gpt",
+  "group": "llm",
+  "group_label": {
+    "en": "AI Models",
+    "zh": "大模型系列"
+  },
+  "group_order": 20,
+  "order": 5,
+  "name": {
+    "en": "GPT",
+    "zh": "GPT · 白龙娘"
+  },
+  "subtitle": {
+    "en": "White Dragon Shield",
+    "zh": "白龙翼六角护盾"
+  },
+  "kind": "anime2d",
+  "scale": 1.0,
+  "ground_anchor_y": 0.9,
+  "cursor_prop": {
+    "kind": "custom",
+    "icon": "cursor_prop.png",
+    "label": {
+      "en": "Golden Hex Shield",
+      "zh": "金色六角盾"
+    }
+  },
+  "sounds": {
+    "tap_left": "sounds/tap_left.wav",
+    "tap_right": "sounds/tap_right.wav",
+    "sprint": "sounds/sprint.wav",
+    "sprint_alt": "sounds/sprint_alt.wav",
+    "crash": "sounds/crash.wav"
+  },
+  "performance": {
+    "response_scale": 0.86,
+    "sprint_scale": 0.98,
+    "bounce_amp": 0.042,
+    "brake_tilt": 0.16,
+    "run_lean": 0.06,
+    "tap_squash": 0.06,
+    "sit_delay": 1.1,
+    "accent_color": [
+      0.906,
+      0.722,
+      0.306
+    ],
+    "accent_style": "hex"
+  },
+  "anime2d": {
+    "atlas": "atlas.png",
+    "tile_width": 512,
+    "tile_height": 512,
+    "cols": 4,
+    "rows": 3,
+    "facing_default": "right",
+    "outline_width_scale": 1.0,
+    "states": {
+      "idle": {
+        "frames": [
+          0
+        ],
+        "fps": 4,
+        "loop": true
+      },
+      "walk": {
+        "frames": [
+          1,
+          2
+        ],
+        "fps": 5,
+        "loop": true
+      },
+      "trot": {
+        "frames": [
+          1,
+          2
+        ],
+        "fps": 7,
+        "loop": true
+      },
+      "run": {
+        "frames": [
+          3,
+          4
+        ],
+        "fps": 8,
+        "loop": true
+      },
+      "back_walk": {
+        "frames": [
+          5,
+          6
+        ],
+        "fps": 7,
+        "loop": true
+      },
+      "brake": {
+        "frames": [
+          7
+        ],
+        "fps": 6,
+        "loop": false
+      },
+      "sit": {
+        "frames": [
+          8
+        ],
+        "fps": 4,
+        "loop": true
+      },
+      "tap_l": {
+        "frames": [
+          9
+        ],
+        "fps": 12,
+        "loop": false
+      },
+      "tap_r": {
+        "frames": [
+          10
+        ],
+        "fps": 12,
+        "loop": false
+      },
+      "crash": {
+        "frames": [
+          11
+        ],
+        "fps": 6,
+        "loop": true
+      }
+    },
+    "frame_meta": {
+      "9": {
+        "contact_uv": [
+          0.8086,
+          0.4414
+        ]
+      },
+      "10": {
+        "contact_uv": [
+          0.8242,
+          0.4609
+        ]
+      }
+    }
+  }
+}
